@@ -319,53 +319,8 @@ C.position.set(-24,17,14);requestAnimationFrame(loop);boot();
 <script>
 // ===== 現場の判断:12案件×状況の組み合わせ。正解はなく、何かを払う =====
 // 行動: [文, 姿勢, 体力, 工程, 原価, 安全, 品質, 信頼, 火種の確率, 火種の内容]
-const SC=[
-['site','職長','図面にない管が出た。ダンプは待っている。',[['止めて管理者を確認する','正',10,18,6,8,0,4,0],['手掘りで避けて進め、写真と位置を残す','速',20,6,3,-2,0,1,.2,'避けた管に傷が見つかった'],['職長の経験を信じて進める','顔',0,0,0,-8,0,0,.5,'管が破損し、断水した'],['その区間だけ後回しにして段取り替え','人',15,9,5,3,0,2,.1,'後回しの区間で手戻りが出た']]],
-['site','作業員','ベテランが暑さか疲れでふらついている。本人は「平気だ」。',[['全員を止めて休憩を取る','人',0,14,4,10,0,4,0],['本人だけ休ませ、自分が代わりに入る','人',28,4,0,6,-1,3,.05,'代わりに入った間の確認が漏れた'],['水を渡して様子を見る','速',0,0,0,-9,0,-2,.45,'作業員が倒れて救急搬送された'],['送迎を手配して帰し、応援を頼む','金',8,8,9,8,0,2,0]]],
-['site','オペレーター','転圧管理の画面に、回数が足りない区画が出た。開放時刻が近い。',[['温度を測って不足区画を踏み直す','正',8,10,2,0,8,3,0],['監督員に状況を伝え、開放を遅らせる相談','正',12,14,0,2,6,5,0],['コアを抜く予定がないので開放する','速',0,0,0,0,-10,-3,.45,'早期のわだちで打ち換えになった'],['重ね回数を増やして急いで仕上げる','速',15,5,3,-3,3,0,.15,'温度が下がりすぎて密度が出なかった']]],
-['site','誘導員','誘導員が一人来ない。規制はもう始まる時間だ。',[['揃うまで開始しない','正',0,18,7,9,0,3,0],['自分が立ち、施工管理は合間に見る','人',26,6,0,0,-5,0,.2,'目を離した間に敷均し厚がずれた'],['規制範囲を縮め、監督員に連絡して進める','顔',14,10,2,3,0,3,.1,'狭い作業帯で接触しかけた'],['手の空いた作業員に旗を持たせる','速',0,0,0,-10,0,-4,.4,'無資格の誘導が通報された']]],
-['office','協力会社の社長','「資材も人件費も上がった。単価を見直してほしい」',[['内訳を聞き、根拠を作って社内に上げる','正',16,6,7,0,0,9,0],['今回は据え置きで頼み込む','顔',8,0,-5,0,0,-7,.35,'協力会社が次の工事を断った'],['一部だけ先に認め、残りは協議を約束する','人',10,3,4,0,0,4,.15,'約束した協議を忘れ、不信を買った'],['他の会社を当たる','金',18,12,-3,-2,-4,-5,.2,'不慣れな会社で手直しが続いた']]],
-['office','後輩','「今月の残業、もう上限に近いです」',[['自分が引き取る','人',30,3,0,0,0,5,.1,'引き取りすぎて書類を落とした'],['所長に応援を要請する','正',10,8,8,2,0,4,0],['提出書類の優先順を決め、後ろを延ばす','速',12,10,0,0,-2,1,.1,'後回しの書類を催促された'],['記録は短めに、と言う','顔',0,0,-3,-4,0,-12,.6,'勤怠の改ざんが監査で出た']]],
-['office','営業担当','客に「予定より早く終わる」と約束してきたと言う。',[['一緒に客へ行き、工程を説明し直す','正',14,0,2,0,3,6,.05,'客の印象が少し残った'],['夜間施工を足して間に合わせる','速',26,-8,10,-6,-2,3,.25,'疲れから接触事故寸前になった'],['追加費用を条件に受ける','金',12,6,-8,-2,0,-3,.2,'客が次の見積を他社に出した'],['所長から断ってもらう','顔',4,4,0,0,0,-2,.1,'営業との関係がこじれた']]],
-['office','上司','日報の数量が予定に届かない。「うまくまとめて」と言われた。',[['実績と理由、挽回案を書いて出す','正',15,4,0,0,0,8,0],['口頭で先に相談してから正直に書く','顔',10,2,0,0,0,6,0],['明日の分を少し先に足しておく','速',0,0,-3,0,0,-8,.55,'数量の先付けが検査で発覚した'],['理由は書かず数字だけ出す','速',2,0,0,0,-1,-2,.2,'原因が共有されず赤字が膨らんだ']]],
-['plant','工場の担当','出荷温度が低め。渋滞情報も出ている。',[['出荷を止めて加熱し直す','正',6,14,6,0,8,2,0],['保温を強化し、現場に到着時刻を共有する','人',12,4,2,0,3,3,.15,'敷均し時には温度が足りなかった'],['そのまま出して現場の腕に任せる','速',0,0,0,0,-9,-2,.45,'締固め不足でひび割れが出た'],['ルートを変えて自分が先導する','顔',22,5,3,-3,4,1,.1,'狭い道で大型車が立ち往生した']]],
-['plant','試験担当','抽出試験の値が規格ぎりぎり外れた。出荷は始まっている。',[['出荷を止めて原因を調べる','正',14,20,12,0,10,7,0],['再試験しつつ、該当車の行き先を記録する','正',18,6,4,0,4,3,.2,'該当の合材を撤去することになった'],['次の車から配合を微調整する','速',8,0,2,0,-6,-5,.35,'抜き取り検査で不合格になった'],['値を丸めて記録する','顔',0,0,0,0,-10,-12,.7,'試験値の書き換えが発覚した']]],
-['city','監督員','「地下の状況が設計と違うね。で、どうするの?」',[['写真と試験結果を揃えて設計変更を協議する','正',20,12,-4,0,6,8,0],['まず口頭で了承を得て進め、後で書面にする','顔',8,2,0,0,2,1,.35,'「聞いていない」と費用が認められなかった'],['持ち出しで対策して工程を守る','金',10,0,14,0,5,2,0],['設計どおりに施工する','速',0,0,0,0,-10,-3,.5,'路面が沈下し、手直しになった']]],
-['home','住民','「夜の振動で眠れない。今すぐやめて」',[['話を最後まで聞き、作業時間と対策を説明する','人',18,8,0,0,0,8,0],['振動の大きい作業を昼に回すよう調整する','正',14,14,6,0,0,10,0],['許可を取っていると説明して続ける','速',0,0,0,0,0,-9,.45,'苦情が役所に入り、工事が止まった'],['手土産を持って後日また訪ねる約束をする','顔',8,0,3,0,0,3,.25,'再訪が遅れ、怒りが大きくなった']]]];
-// 状況カード: [文, 変わる項目(2体力 3工程 4原価 8火種), 倍率]
-const DL=[['工期には少し余裕がある。',3,.6],['工期は残り3日。',3,1.6],['明日は検査。',8,1.4],['週休2日の現場で、土曜に回せない。',3,1.4],['年度末で全現場が詰まっている。',2,1.3],['雨予報で今日しかない。',3,1.5]];
-const PP=[['所長は本社会議で不在。',2,1.3],['発注者が見に来ている。',8,1.3],['今日は新人が同行している。',2,1.2],['この現場はすでに赤字気味だ。',4,1.6],['協力会社とは長い付き合いだ。',4,.7],['昨日も苦情があったばかり。',8,1.2]];
-const EX=[['朝から電話が鳴りやまない。',2,1.3,0],['昨夜は夜間工事明けだ。',2,1.5,0],['頼れる先輩が手伝えるという。',2,.6,0],['予備費がまだ残っている。',4,.6,0],['通学の時間帯と重なる。',8,1.3,0],['SNSに現場の写真が上がった。',8,1.4,0],['猛暑で暑さ指数が31を超えた。',2,1.5,7],['凍える寒さで合材の冷めが早い。',3,1.4,1]];
 const cl=x=>Math.max(0,Math.min(100,Math.round(x)));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-function scene(at){
-if(G.hp==null){G.hp=100;G.sch=60;G.bomb=[];G.used=[]}
-clock();if(G.min>=1320){G.md=null;clock();G.sch=cl(G.sch-10);G.hp=cl(G.hp-15);save();return show('<h3>22時を過ぎた</h3><p>今日の分は翌朝に回した。工程-10 体力-15</p>',[['翌朝にする']])}
-const mood=pick(MOODS),mf=mood[2]*MINE[G.mine][1];
-if(G.hpDay!==G.day){G.hpDay=G.day;G.hp=cl(G.hp+30);G.sch=cl(G.sch+10)}
-const b=G.bomb.findIndex(x=>x[0]<=G.day);
-if(b>=0){const t=G.bomb.splice(b,1)[0][1];score('信',-10);score('原',-8);G.hp=cl(G.hp-10);save();hud();return show(`<h3>あの時の判断が返ってきた</h3><p>${t}。</p><small>信頼-10 原価-8 体力-10</small>`,[['対応して仕事に戻る',()=>scene(at)]])}
-const m=(Math.floor((G.day+2)/20)+3)%12+1,season=m>=7&&m<=9?7:(m===12||m<=2)?1:-1;
-let list=SC.map((s,i)=>i).filter(i=>!G.used.includes(i));const here=list.filter(i=>SC[i][0]===at);
-const id=pick(here.length?here:list);G.used=[...G.used,id].slice(-8);
-const [,who,text,all]=SC[id],cond=[pick(DL),pick(PP),pick(EX.filter(e=>!e[3]||(e[3]===7?season===7:season===1)))];
-const mod=(a,k)=>a[k]>0?cond.reduce((v,c)=>c[1]===k?v*c[2]:v,a[k]):a[k];
-const acts=shuffle(all).slice(0,3);
-show(`<h3>${who}の件(${mood[0]})</h3><p>${mood[1]}</p><p>${text}</p><p>${cond.map(c=>c[0]).join('<br>')}</p><small>${hm(G.min)} 体力${Math.round(G.hp)} 工程の余裕${G.sch}</small>`,[]);
-const box_=$('modal');
-const add_=(label,sub,off,fn)=>{const e=document.createElement('button');e.innerHTML=`${label}<small>${sub}</small>`;e.disabled=off;e.onclick=()=>{box_.style.display='none';busy=false;fn()};box_.append(e)};
-const done=(msg,note)=>{save();hud();show(`<h3>${msg}</h3><p>${note}</p>`,[['次へ',next]])};
-for(const a of acts){const hp=Math.round(mod(a,2)*mf),mins=Math.round((20+a[2]*3+a[3]*5)*mood[2]),sc=Math.round(mod(a,3)),co=Math.round(mod(a,4)),risk=Math.min(.9,mod(a,8));
-add_(a[0],`${mins}分(終了${hm(G.min+mins)}) 体力${-hp} 工程${-sc} 原価${-co}${hp>G.hp?'(体力が足りない)':''}`,hp>G.hp,()=>{
-spend(mins);G.hp=cl(G.hp-hp);G.sch=cl(G.sch-sc);score('原',-co);score('安',a[5]);score('品',a[6]);score('信',a[7]);
-if(mood[0]==='イライラ'&&a[1]==='速')score('信',-5);if(mood[0]==='落ち込み'&&a[1]==='人')score('信',5);
-const c=chief();if(c.like.includes(a[1]))G.boss=cl(G.boss+5);else if(c.hate.includes(a[1]))G.boss=cl(G.boss-5);
-let late='';if(G.sch===0){score('信',-6);G.sch=30;late='<br>工期が尽きた。発注者に延長を願い出て、信頼が下がった。'}
-if(Math.random()<risk)G.bomb.push([G.day+1+Math.floor(Math.random()*3),a[9]]);
-done('その日は切り抜けた',`安全${a[5]} 品質${a[6]} 信頼${a[7]}${risk>.3?'<br>何か引っかかるものが残った。':''}${late}`)})}
-add_('今日は抱えきれないと上司に引き継ぐ','体力+20 工程-12 上司の評価-4',false,()=>{G.hp=cl(G.hp+20);G.sch=cl(G.sch-12);G.boss=cl(G.boss-4);done('引き継いだ','無理をしないのも判断のうち。')})}
-const cur0=cur;cur=function(){const q=cur0();return q&&!q.game?{at:q.at,n:'案件対応'}:q};
-$('act').onclick=()=>{const q=cur();q.game?start():scene(q.at)};
 </script>
 <style>#mini{position:fixed;right:8px;top:calc(96px + env(safe-area-inset-top,0px));border:2px solid var(--line);z-index:2}#pc{position:fixed;right:16px;bottom:calc(100px + env(safe-area-inset-bottom,0px));width:150px;text-align:center;background:#14532d;color:#fff;display:none}#clk{font-weight:700}</style>
 <canvas id="mini" width="140" height="110"></canvas><button id="pc">パソコンを使う</button>
@@ -408,17 +363,6 @@ const clk=document.createElement('div');clk.id='clk';$('hud').append(clk);
 const yen=n=>Math.round(n).toLocaleString();
 function newJob(){const A=100*(3+Math.floor(Math.random()*18)),t=pick([4,5]),mc=10000*(15+Math.floor(Math.random()*16));const ton=Math.round(A*t/100*2.35*10)/10,direct=Math.round(ton*12000+A*900+mc);
 return{A,t,mc,ton,direct,budget:Math.round(direct*(1.28+Math.random()*.2)),who:pick(['市役所','工場の駐車場','商業施設','学校の通路','運送会社'])}}
-function pc(){clock();show(`<h3>営業所のパソコン</h3><p>時刻 ${hm(G.min)}</p>`,[['見積書を作る',estimate],['メールを見る(15分)',mail],['閉じる']])}
-function mail(){spend(15);const m=pick([['所長','「今日の見積、頼んだぞ」','信',2],['住民','「先日は丁寧な説明をありがとう」','信',4],['協力会社','「明日の人数、確認させてください」','安',2],['本社','「熱中症と交通事故の注意喚起です」','安',3],['経理','「請求書の締切は今日です!」','原',2]]);score(m[2],m[3]);save();hud();show(`<h3>${m[0]}から</h3><p>${m[1]}</p>`,[['戻る',pc]])}
-function estimate(){const j=G.job||(G.job=newJob());
-show(`<h3>見積書 ${j.who} 様</h3><p>舗装面積 ${j.A}㎡、厚さ ${j.t}cm、密度 2.35t/㎥<br>合材 12,000円/t、施工費 900円/㎡、重機回送 ${yen(j.mc)}円<br>諸経費は直接工事費の30%が目安。相手の予算は不明。</p><small>単価はゲーム用の架空の値</small>
-①合材の数量(t、小数1位)<input id="q1" inputmode="decimal">②直接工事費(円)<input id="q2" inputmode="numeric">③提出する金額(円)<input id="q3" inputmode="numeric">`,[['提出する',()=>{const v=i=>Number($(i).value.replace(/[,，]/g,'').normalize('NFKC'));const a=v('q1'),b=v('q2'),c=v('q3');spend(60);
-const back=(h,p)=>{save();hud();show(`<h3>${h}</h3><p>${p}</p>`,[['直す',estimate],['後にする']])};
-if(Math.abs(a-j.ton)>.5)return back('所長の赤ペン','①が違う。面積×厚さ(m)×密度で計算する。');
-if(Math.abs(b-j.direct)>1000)return back('所長の赤ペン','②が違う。合材代+施工費+重機回送を足す。');
-if(!(c>0))return back('未記入','③の金額を入れる。');
-G.job=null;let h,p;if(c<j.direct*1.2){h='受注したが赤字';p='経費が出ない金額だった。';score('原',-12);G.sch=cl((G.sch??60)-10)}else if(c>j.budget){h='失注';p=`相手の予算(${yen(j.budget)}円)を超えた。`;score('原',-4)}else{h='受注';p='利益の出る金額で決まった。';score('原',10);score('信',4)}
-save();hud();show(`<h3>${h}</h3><p>${p}</p>`,[['閉じる']])}],['閉じる']])}
 $('pc').onclick=pc;
 // ===== 毎フレーム =====
 let px=me.position.x,pz=me.position.z,pt=performance.now();
@@ -515,16 +459,6 @@ dansa:['マンホール高さ調整','路面との段差','mm',-5,5,0,'ふたの
 const KJ=[['切削オーバーレイ','kisei sessaku tack shiki ten kaiho'],['打換え工事','kisei kussaku roban prime shiki ten kaiho'],['道路の新設舗装','sokuryo rosho roban prime shiki tack shiki ten'],['排水性舗装','kisei sessaku tack shiki ten kaiho'],['半たわみ性舗装(交差点)','kisei sessaku tack shiki ten milk kaiho'],['コンクリート舗装','sokuryo rosho roban con yojo'],['インターロッキング舗装','sokuryo rosho roban suna meji'],['歩道の透水性舗装','kisei kussaku roban shiki ten'],['ポットホール補修','kisei ana kaiho'],['ひび割れ補修','kisei hibi kaiho'],['路上路盤再生','kisei saisei roban prime shiki ten kaiho'],['駐車場舗装','sokuryo kussaku roban prime shiki ten'],['通学路カラー舗装','kisei color kaiho'],['橋面舗装','kisei sessaku tack shiki ten kaiho'],['マンホール段差修正','kisei dansa shiki ten kaiho'],['工場構内の打換え','kussaku rosho roban prime shiki ten'],['グラウンド整備','sokuryo kussaku rosho roban'],['夜間の国道補修','kisei sessaku tack shiki ten kaiho']].map(a=>[a[0],a[1].split(' ')]);
 const TOOLS=[...new Set(Object.values(ST).map(s=>s[7]))];
 function job(){if(!G.kj)G.kj={i:Math.floor(Math.random()*KJ.length),s:0,ng:0};if(G.hp==null){G.hp=100;G.sch=60;G.bomb=[];G.used=[]}return G.kj}
-function work(){const k=job();clock();if(G.hpDay!==G.day){G.hpDay=G.day;G.hp=cl(G.hp+30)}
-const [name,steps]=KJ[k.i],s=ST[steps[k.s]],[step,what,u,lo,hi,d,help,tool]=s;
-const span=hi-lo,ok=Math.random()<.65,val=+(ok?lo+Math.random()*span:(Math.random()<.5&&lo!==0?lo-span*(.05+Math.random()*.3):hi+span*(.05+Math.random()*.3))).toFixed(d);
-const pass=val>=lo&&val<=hi,head=`<h3>${name}</h3><p>工程 ${k.s+1}/${steps.length}: ${step}</p>`;
-const finish=note=>{k.s++;let end='';if(k.s>=steps.length){const good=k.ng===0;score('品',good?8:-4*k.ng);score('信',good?5:-2);end=`<p><b>${name}が完了。${good?'検査は一発合格。':`手直し${k.ng}か所を指摘された。`}</b></p>`;G.kj=null}save();hud();show(`${head}<p>${note}</p>${end}`,[['次へ',next]])};
-const help_=()=>{const list=shuffle([tool,...shuffle(TOOLS.filter(t=>t!==tool)).slice(0,2)]);
-show(`${head}<p>職人さん「${help}の、手伝って!」<br>何を持っていく?</p>`,[...list.map(t=>[t,()=>{const r=t===tool;spend(r?20:35);G.hp=cl(G.hp-(r?8:12));G.peer=cl(G.peer+(r?5:-3));finish(r?'段取りよく手伝えた。':`「それじゃない。${tool}だよ」取りに戻った。`)}]),['今は管理に専念すると断る',()=>{G.peer=cl(G.peer-4);finish('職人さんは少し不満そうだった。')}]])};
-const judge=(say,right,hp,min)=>[say,()=>{spend(min);G.hp=cl(G.hp-hp);if(right){score('品',3);score('安',1)}else{k.ng++;score('品',-5)}
-show(`${head}<p>${right?'判断は正しい。':`判断ミス。管理値は${lo}〜${hi}${u}。`}写真と記録を残した。</p>`,[['手伝いに入る',help_],['次の段取りへ',()=>finish('記録を整理した。')]])}];
-show(`${head}<p>監督として確認する。<br>${what}: <b>${val}${u}</b><br>管理値: ${lo}〜${hi}${u}</p><small>${hm(G.min)} 体力${Math.round(G.hp)}(数値はゲーム用の目安)</small>`,[judge('合格。作業を進める',pass,3,10),judge('作業を止めて直してもらう',!pass,6,30),judge('もう一度測り直してから進める',pass,8,25)])}
 const curA=cur;cur=function(){const q=curA();if(!q)return q;if(q.game==='roll'||q.game==='aim')return q;return{at:'site',n:G.kj?KJ[G.kj.i][0]:'工事'}};
 $('act').onclick=()=>{const q=cur();q.game?start():work()};
 // アスファルトフィニッシャ
