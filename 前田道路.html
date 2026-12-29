@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>前田道路 舗装施工管理シミュレーター(非公式)</title>
+<meta name="claude:search" content="道路舗装会社、前田(まえた)道路の社員になる3Dシミュレーターゲーム。名前を登録し、現場作業や管理職の判断を重ねて平社員から支店長を目指す。クラウドセーブ対応の長編。">
+<style>
+:root{color-scheme:light dark;--bg:#e9ebe8;--ink:#1c2226;--sub:#555f66;--line:#f2b705}
+@media(prefers-color-scheme:dark){:root{--bg:#242a2e;--ink:#eef0ec;--sub:#aab3b9}}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.6 "Hiragino Sans","Noto Sans JP",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+.p{position:fixed;background:var(--bg);border-top:4px solid var(--line);padding:8px 12px}
+#hud{top:env(safe-area-inset-top,0);left:0;right:0;border-top:0;border-bottom:4px solid var(--line);font-size:13px}
+#todo{font-weight:700;font-size:15px}
+#modal{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,88vw);max-height:76vh;overflow:auto;display:none;touch-action:pan-y;z-index:3}
+button{font:inherit;display:block;width:100%;margin:8px 0;padding:11px;border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:4px;text-align:left}
+#act{position:fixed;right:16px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:150px;text-align:center;background:var(--line);color:#1c2226;font-weight:700;display:none}
+#stick{position:fixed;left:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:#0004;border:2px solid #fff8}
+#knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#fffc}
+small{color:var(--sub)}input{font:inherit;width:100%;box-sizing:border-box;padding:10px;user-select:text;-webkit-user-select:text;touch-action:auto}
+#title{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;background:linear-gradient(105deg,transparent 49.4%,#f2b705 49.6% 50.4%,transparent 50.6%) 0 100%/100% 18% no-repeat,radial-gradient(ellipse at 50% 110%,#4a5258,#10161f 70%)}
+#title h1{font:900 clamp(40px,9vw,88px)/1.2 "Hiragino Mincho ProN",serif;letter-spacing:.08em;margin:0}#title p{margin:4px 0;font-weight:700}
+#title i{display:block;height:6px;margin:18px auto;width:100%;background:repeating-linear-gradient(90deg,#f2b705 0 40px,transparent 40px 60px)}
+#title button{width:240px;margin:24px auto;text-align:center;background:#f2b705;border:0;color:#10161f;font-weight:900}
+#title small{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:12px;color:#aab3b9;font-size:11px}
+</style></head><body>
+<div class="p" id="hud"><div id="stat"></div><div id="todo"></div></div>
+<div id="stick"><div id="knob"></div></div><button id="act"></button>
+<div class="p" id="modal"></div>
+<script>onerror=(m,u,l)=>{document.getElementById('todo').textContent=`エラー: ${m} (${l}行)`}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(55,1,.1,500);
+function size(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}size();onresize=size;
+const hemi=new THREE.HemisphereLight(0xffffff,0x556644,.7),sun=new THREE.DirectionalLight(0xffffff,.7);
+sun.position.set(30,50,20);sun.castShadow=true;const sc=sun.shadow.camera;sc.left=sc.bottom=-60;sc.right=sc.top=60;sun.shadow.mapSize.set(2048,2048);S.add(hemi,sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function add(geo,c,x,y,z,p=S){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>add(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
+const cyl=(r,h,c,x,y,z,p)=>add(new THREE.CylinderGeometry(r,r,h,18),c,x,y,z,p);
+function sign(t,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');g.fillStyle='#14532d';g.fillRect(0,0,512,96);g.fillStyle='#fff';g.font='bold 48px sans-serif';g.textAlign='center';g.fillText(t,256,65);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.position.set(x,y,z);s.scale.set(10,1.9,1);S.add(s)}
+function person(x,z,vest,p=S){const g=new THREE.Group();g.position.set(x,0,z);const n=0x1f2d4a,w=0xdfe6ea;
+for(const i of[-1,1]){box(.3,.8,.35,n,i*.22,.55,0,g);box(.34,.2,.46,0x17191c,i*.22,.1,-.04,g);box(.22,.95,.3,n,i*.58,1.4,0,g);box(.24,.1,.32,w,i*.58,1.15,0,g);cyl(.16,.08,0x555d66,i*.25,1.15,.3,g).rotation.x=1.57}
+box(.9,1,.5,n,0,1.4,0,g);box(.93,.72,.53,vest,0,1.52,0,g);box(.95,.09,.55,w,0,1.24,0,g);
+const c=document.createElement('canvas');c.width=256;c.height=80;const t=c.getContext('2d');t.fillStyle='#1f2d4a';t.fillRect(0,0,256,80);t.fillStyle='#fff';t.font='900 58px Arial';t.textAlign='center';t.textBaseline='middle';t.fillText('MAETA',128,43);
+const m=new THREE.Mesh(new THREE.PlaneGeometry(.86,.27),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(0,1.64,.28);g.add(m);
+add(new THREE.SphereGeometry(.34,14,10),0xe8b98f,0,2.2,0,g);add(new THREE.SphereGeometry(.4,14,8,0,7,0,1.6),0xf4f4f4,0,2.3,0,g);box(.55,.06,.25,0xf4f4f4,0,2.32,-.38,g);p.add(g);return g}
+// 地面と道路
+box(160,1,160,0x7d9461,0,-.5,0);box(160,.05,9,0x4a4d50,0,.02,0);box(9,.05,110,0x4a4d50,0,.03,0);
+for(let i=-76;i<78;i+=6)box(3,.02,.2,0xeeeeee,i,.07,0);
+// 営業所
+box(14,7,9,0xd8d6cc,-24,3.5,-18);for(let i=0;i<5;i++)for(let j=0;j<2;j++)box(1.6,1.4,.1,0x5d86a6,-29+i*2.6,2.2+j*3,-13.45);sign('営業所',-24,9,-14);
+// 合材工場
+for(let i=0;i<4;i++){box(3,3,3,0x9aa0a3,17+i*3.4,1.5,-28);cyl(1.4,7,0xc9ccc8,17+i*3.4,8,-28)}
+const drum=cyl(1.8,11,0xb5582f,23,3,-19);drum.rotation.z=1.45;cyl(.8,16,0x777777,32,8,-19);
+[[15,0x333333],[20,0x444444],[25,0x6b5f52]].forEach(a=>add(new THREE.ConeGeometry(2.6,3,12),a[1],a[0],1.5,-38));sign('合材工場',24,14,-24);
+// 市役所と住宅
+box(12,9,8,0xc4b5a0,-26,4.5,24);sign('市役所(発注者)',-26,11,24);
+for(let i=0;i<3;i++){box(5,4,5,0xe9dcc3,12+i*8,2,40);add(new THREE.ConeGeometry(4,2.4,4),0x8a3b2e,12+i*8,5.2,40).rotation.y=.785}sign('近隣の住民宅',20,8,39);
+// 工事現場
+const RX=24,RZ=10;box(10,.1,38,0x2b2b2b,RX,.08,RZ+10);
+for(let i=0;i<10;i++){add(new THREE.ConeGeometry(.45,1.2,10),0xff6a13,RX-6,.6,RZ-7+i*4);add(new THREE.ConeGeometry(.45,1.2,10),0xff6a13,RX+6,.6,RZ-7+i*4)}
+box(5,2,3,0xf2b705,RX+10,1.6,RZ+6);box(2,1.5,3.6,0x333333,RX+10,3,RZ+7);box(5.6,.8,3.4,0x222222,RX+10,.4,RZ+6);sign('舗装工事現場',RX+8,7,RZ);
+const roller=new THREE.Group();[-1.6,1.6].forEach(z=>cyl(.9,3.8,0x8d9499,0,.9,z,roller).rotation.z=1.5708);box(3,1,3.4,0xf2b705,0,2,0,roller);box(1.6,1.4,1.4,0x333333,0,3.2,0,roller);roller.position.set(RX+10,0,RZ+18);S.add(roller);
+const crew=[person(-20,-11,0x2457a7),person(19,-13,0xf2b705),person(17,9,0xc6e000),person(31,14,0xc6e000),person(-22,30,0x555555),person(18,35,0x9b4d6a)];
+const me=person(-24,-7,0xc6e000);
+const marker=add(new THREE.ConeGeometry(.8,1.6,4),0xff2d55,0,5,0);marker.rotation.x=Math.PI;
+const spot={office:[-24,-10,'営業所'],plant:[22,-13,'合材工場'],site:[17,6,'工事現場'],city:[-24,31,'市役所'],home:[20,34,'住民宅']};
+// 仕事: [場所,名前,状況,選択肢(先頭が正解),解説,評価軸]
+const Q=(at,n,t,o,w,k)=>({at,n,t,o,w,k});
+const roll=n=>({at:'site',n,game:'roll'});
+const DAYS=[
+['4月。入社して営業所の工事課に配属。','所長「まず現場を覚えろ。安全が一番だ」',[
+Q('office','朝礼','所長から「今日の目標を一言」と振られた。',['「後退する重機の後ろに入らないことを徹底します」','「とにかく早く終わらせます」','「特にありません」'],'具体的な行動目標が事故を防ぐ。','安'),
+Q('site','KY活動(危険予知)','ダンプが後退して合材を降ろす作業。対策は?',['誘導員を配置し、合図と立入禁止範囲を全員で確認','運転手のミラー確認に任せる','作業員が各自で気をつける'],'人と重機を分け、合図者を決める。','安'),
+Q('office','日報','今日の作業数量を書く。施工量が予定より少なかった。',['実績を正直に書き、理由も添える','予定どおりの数量を書く','空欄で出す'],'日報は原価と工程の土台。','信')]],
+['社外: 原油高でアスファルト価格が上昇中。','先輩「丁張りがずれたら全部ずれるぞ」',[
+{at:'site',n:'測量(レベル)',game:'aim'},
+Q('plant','合材の出荷確認','加熱アスファルト混合物の出荷温度。適切なのは?',['おおむね150〜170℃','80〜90℃','230℃以上'],'低いと締固め不足、高すぎると劣化する。','品'),
+roll('舗装の転圧')]],
+['社内: 人手不足で残業が増えがち。住民から電話あり。','主任「切削オーバーレイだ。段取り八分」',[
+Q('home','苦情対応','「夜の工事がうるさくて眠れない!」',['まず謝罪して話を聞き、作業時間と対策を説明して上司に共有','「役所の許可があるので」と帰る','独断で工事中止を約束する'],'傾聴、説明、共有。守れない約束はしない。','信'),
+Q('site','施工の順序','切削オーバーレイの正しい順序は?',['切削→清掃→タックコート→敷均し→転圧','敷均し→切削→清掃→転圧','タックコート→切削→転圧→敷均し'],'タックコートで新旧の層を接着する。','品'),
+Q('office','写真管理','転圧温度の写真を撮り忘れた。',['すぐ上司に報告し、代わりの記録と再発防止を相談','昨日の写真の黒板を書き換える','黙っておく'],'写真の偽装は会社の信用を失う。','信')]],
+['社外: 公共工事の発注が年度内に集中。合材工場は大忙し。','工場長「製造と現場、両方の目を持て」',[
+Q('plant','再生合材','回収したアスファルト塊の扱いは?',['破砕・分級し、品質を確認して再生骨材に使う','そのまま埋め立てる','検査せず新材に混ぜる'],'舗装は資源循環が重要な事業。','品'),
+Q('plant','出荷の段取り','現場まで1時間の渋滞予報。',['出発を調整し、シート保温して現場と到着時刻を共有','いつもどおり出して現場で考える','温度を限界まで上げる'],'合材は「冷める製品」。','原'),
+roll('午後の舗設')]],
+['社外: 値上げの必要性が業界で話題に。','所長「利益は大事だ。だが越えてはいけない線がある」',[
+Q('office','他社からの誘い','他社の担当者「合材の値上げ、うちと時期と幅を合わせませんか」',['きっぱり断って退席し、法務・コンプライアンス窓口に報告','情報交換だけならと聞いておく','口約束だけする'],'価格の相談は独禁法違反。実際の業界でも2019年に合材の価格カルテルが処分されている。','信'),
+Q('office','原価管理','材料費が上がり赤字になりそう。',['根拠資料を作り、発注者や顧客に自社単独で価格協議','舗装厚を薄くする','下請けに一方的に負担させる'],'品質を削らず、自社の判断で交渉する。','原'),
+Q('city','発注者協議','現場で想定外の軟弱な路床が出た。',['写真と試験結果を示し、施工前に協議して書面に残す','勝手に工法を変える','そのまま舗装する'],'設計変更は協議と記録が基本。','信')]],
+['12月。気温が下がり合材がすぐ冷える。夜間工事。','先輩「冬は1分が勝負だ」',[
+Q('site','交通規制','片側交互通行の夜間工事。',['予告看板・照明・誘導員を規制計画どおりに配置','車が少ないので看板を省く','作業員1人に誘導を兼務させる'],'第三者事故は絶対に防ぐ。','安'),
+Q('site','寒冷期の舗設','気温3℃。品質を守るには?',['保温運搬し、敷均し後すぐ転圧する','冷めてから転圧する','水を大量にまいて転圧する'],'温度低下が速いほど締固め時間が短い。','品'),
+roll('夜間の転圧')]],
+['年度末。出来形と品質の検査。','主任「検査は日々の積み重ねの答え合わせだ」',[
+Q('site','締固め度','現場コアの締固め度。一般的な合格の目安は?',['基準密度の94%以上','50%以上','70%以上'],'密度不足は早期のわだち・ひび割れにつながる。','品'),
+Q('site','交通開放','舗装を開放してよい表面温度の目安は?',['50℃以下','120℃','90℃'],'高温で開放すると変形しやすい。','品'),
+Q('city','竣工検査','検査官に一部の出来形のばらつきを指摘された。',['記録を示して正直に説明し、必要な手直しを提案','測定値を直して再提出','下請けのせいにする'],'誠実な対応が次の受注につながる。','信')]]];
+const NAMES={安:'安全',品:'品質',信:'信頼',原:'原価'};
+
+const RANKS=['平社員','主任','係長','工事課長','副所長','営業所長','副支店長','支店長','本社部長','執行役員','社長'];
+const NEED=[10,12,14,15,16,18,20,20,22,24];
+const M=(at,n,t,a,b,c,w,k)=>Q(at,n,t,[a,b,c],w,k);
+const MID=[
+M('office','工程会議','雨で3日遅れた。どうする?','工程を組み直し、発注者と協力会社に早めに相談','休日なしで取り戻させる','遅れを報告しない','早い共有が無理な突貫を防ぐ。','信'),
+M('office','部下の育成','新人が同じミスを繰り返す。','一緒に手順を確認し、理由まで教える','皆の前で叱る','仕事を取り上げる','理由が分かると応用が利く。','信'),
+M('office','実行予算','着工前にすることは?','数量と単価を積み上げ、リスクも見込む','前回の予算を写す','着工後に考える','予算は現場の設計図。','原'),
+M('site','安全パトロール','重機の近くに人が立ち入っている。','作業を止め、区画と合図を直してから再開','あとで注意する','見なかったことにする','危険はその場で止める。','安'),
+M('office','労務管理','部下の残業が急増している。','業務を配分し直し、応援を上に要請','記録を短くつけさせる','本人の頑張りに任せる','時間外労働には上限規制がある。','安'),
+M('plant','品質不良','合材の粒度が基準から外れた。','出荷を止め、原因を調べて調整','黙って出荷','試験値を書き換える','不良は元で止める。','品'),
+M('city','技術提案','総合評価の入札。何を出す?','現場の条件に合う具体的で実行できる提案','できない約束を並べる','他社から提案を聞き出す','実行できる提案が評価される。','信'),
+M('home','地元説明会','通学路で長期の工事。','通学時間の対策を示し、意見を聞いて反映','決定事項だけ配る','開かずに着工','先に聞けば苦情が減る。','信')];
+const TOP=[
+M('office','年度方針','営業所の目標をどう決める?','安全と品質を土台に、根拠ある受注と利益の計画','売上だけ倍にする','前年の紙を配る','数字には根拠と守るべき線が要る。','原'),
+M('office','内部通報','部下が不正の疑いを打ち明けた。','通報者を守り、定められた窓口で調査','本人に口止め','犯人探しをする','通報者保護が組織を守る。','信'),
+M('city','入札の誘惑','「今回は譲ってほしい」と他社から電話。','断って記録し、法務に報告','次回の約束と交換','聞き流して合わせる','受注調整は独禁法違反。','信'),
+M('plant','設備投資','古い合材プラントの更新判断。','需要予測、環境性能、採算を比べて決める','壊れるまで使う','根拠なく最新型を買う','投資は長期の視点で。','原'),
+M('office','重大事故','管内で事故発生の一報。','救護と二次災害防止を指示し、速やかに報告','原因が分かるまで伏せる','担当者に任せて帰る','人命、二次災害防止、報告の順。','安'),
+M('office','人材確保','若手の離職が続く。','面談で原因をつかみ、休日と育成を改善','根性が足りないと言う','求人の条件を盛る','働き続けられる職場が力になる。','安'),
+M('home','災害対応','大雨で道路が陥没。自治体から要請。','安全を確認して体制を組み、応急復旧','翌週に回す','準備なしで全員向かわせる','地域の道を守る仕事。','品'),
+M('plant','環境対応','CO2削減を求められている。','中温化合材や再生材を品質確認しつつ広げる','数字だけ良く見せる','何もしない','環境と品質を両立させる。','品')];
+const BASE=DAYS.flatMap(d=>d[2]).filter(q=>!q.game);
+BASE.push(
+Q('office','舗装指数の確認','天気アプリで午後の舗装指数が悪化する予報。どうする?',['合材の出荷時間と施工範囲を組み直す','予定のまま進める','雨が降ってから考える'],'早めの判断が合材の無駄を防ぐ。','原'),
+Q('site','熱中症対策','暑さ指数(WBGT)が31を超えた。',['休憩を増やし、水分補給と体調確認を徹底する','空調服があるので通常どおり','若手だけ休ませる'],'空調服だけでは防げない。','安'),
+Q('site','ドローン測量','着工前にドローンで現況を測る。まず必要なのは?',['飛行の許可条件と周囲の安全を確認する','すぐ飛ばす','通行人の真上から撮る'],'安全確認と手続きが先。','安'),
+Q('site','ICT施工','転圧管理システムに締固め回数の不足区画が表示された。',['温度を確かめ、不足区画を追加で転圧する','画面の色だけ直す','全体を何度も踏み直す'],'データを見て必要な場所を締める。','品'),
+Q('plant','中温化合材','CO2削減のため中温化合材を使う利点は?',['製造温度を下げられ、燃料を節約できる','締固めが不要になる','雨でも施工できる'],'環境対策と品質管理を両立する。','品'),
+Q('site','夜間の切削オーバーレイ','交通開放の時刻が迫る。舗装はまだ熱い。',['路面温度を測り、基準まで下がってから開放する','時間どおりすぐ開放する','表面を触って決める'],'高温で開放するとわだちの原因になる。','品'));
+const HQ=[
+M('office','全社安全方針','支店ごとに事故の傾向が違う。','現場の事故情報を集め、原因に合う対策を全社で共有','標語を増やすだけ','事故を公表した支店を責める','原因に合う対策が効く。','安'),
+M('office','経営会議','利益目標に届かない見込み。','根拠を示して見通しを修正し、改善策を出す','数字の付け替えを指示','現場に無理を押し付ける','誠実な開示が信用を守る。','信'),
+M('office','新技術への投資','ICT施工を広げたい。','試行現場で効果を測り、教育と一緒に展開','全現場に一斉強制','様子見を続ける','道具は使う人の準備とセット。','品'),
+M('city','株主への説明','資材高の影響を問われた。','影響額と対策を正直に説明','影響はないと言い切る','回答を避ける','説明責任は経営の仕事。','原'),
+M('office','不祥事対応','一部の支店で試験値の改ざんが発覚。','事実を調査し、関係先へ報告して再発防止','担当者だけ処分して伏せる','時間が経つのを待つ','隠すと被害と不信が広がる。','信')];
+const CITY={大都市:{pen:7,note:'発注が多く、協力会社も集めやすい'},地方都市:{pen:10,note:'標準的。地域との付き合いが大事'},'山間・雪国':{pen:13,note:'移動も除雪も大変。やり直しがきかない'},本社:{pen:11,note:'会社全体を見る'}};
+const poolOf=r=>r<2?BASE:r<5?MID:r<8?TOP:HQ;
+const fresh=()=>({city:'地方都市',rel:50,off:{cash:3000,staff:10,morale:60},name:'',day:1,rankDay:0,rank:0,tr:0,later:[],dep:{},seen:[],boss:50,peer:50,polDay:0,stDay:0,pj:0,ch:0,pt:0,task:0,plan:null,v:{安:50,品:50,信:50,原:50},ts:0});
+let busy=false,mode='walk',game=null;
+let G=fresh(),cloud=null,cloudState='確認中',chain=Promise.resolve();
+const winter=()=>[8,9,10].includes(Math.floor((G.day+2)/20)%12);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(){G.ts=Date.now();const d=JSON.parse(JSON.stringify(G));try{localStorage.setItem('maeta',JSON.stringify(d))}catch(e){}
+if(cloud)chain=chain.then(()=>cloud.set(d)).then(()=>{cloudState='クラウド保存済'},()=>{cloudState='クラウド保存失敗(端末に保存)'}).then(hud)}
+function shuffle(a){return a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1])}
+function plan(){const r=G.rank,pool=poolOf(r);if(G.plan&&G.plan.every(p=>typeof p==='string'||pool[p]))return;G.task=0;const ids=shuffle(pool.map((_,i)=>i)).slice(0,r<2?3:4);
+G.plan=ids;if(r<2)G.plan.splice(1,0,G.day%2?'roll':'aim');else if(r<4&&G.day%4===0)G.plan[0]='roll';if(r>=5&&r<8&&G.day%3===0)G.plan.unshift('mg')}
+function cur(){if(!G.name||!G.plan)return null;const p=G.plan[G.task];if(p==='roll')return roll('舗装の転圧');if(p==='aim')return{at:'site',n:'測量(レベル)',game:'aim'};if(p==='mg')return{at:'office',n:'営業所の管理',game:'mg'};return poolOf(G.rank)[p]}
+function hud(){world();const m=Math.floor((G.day+2)/20);$('stat').textContent=`${G.name} ${RANKS[G.rank]}  ${Math.floor((m+3)/12)+1}年目${(m+3)%12+1}月 ${G.day}日目 ${G.city}勤務 つながり${Math.round(G.rel)} 上司${G.boss} 同僚${G.peer}  `+Object.keys(G.v).map(k=>NAMES[k]+Math.round(G.v[k])).join(' ')+`  [${cloudState}]`;
+const q=cur();if(mode==='walk')$('todo').textContent=q?`次の仕事: ${q.o?'呼び出し':q.n}(${spot[q.at][2]})`:'';if(q){marker.position.x=spot[q.at][0];marker.position.z=spot[q.at][1]}}
+function show(html,btns){busy=true;const m=$('modal');m.innerHTML=html;btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{m.style.display='none';busy=false;f&&f()};m.append(b)});m.style.display='block';m.scrollTop=0}
+const NEWS=['原油高で合材の原価が上昇中。','公共工事の発注が集中している。','人手不足で協力会社の確保が難しい。','大雨の予報。工程に注意。','近隣から工事への関心が高い。','合材工場はフル稼働。','社内で安全強化月間が始まった。'];
+// 社内の人間関係
+const POL=[
+['所長の自慢話','所長が昔の現場の手柄話を始めた。3回目だ。',[['「さすが所長!」と持ち上げる',12,-6,'信',0,'所長は上機嫌。先輩の視線が冷たい。'],['当時の段取りを具体的に質問する',8,3,'品',3,'本物の関心は伝わる。良いゴマスリは勉強になる。'],['聞き流して日報を書く',-5,2,'原',2,'仕事は進んだが、所長は少し寂しそう。']]],
+['手柄の行方','後輩の工夫で原価が下がった。所長は君の案だと思っている。',[['黙って自分の手柄にする',10,-18,'信',-6,'後輩は気づいている。'],['後輩の案だと伝える',3,12,'信',6,'「この人の下なら働ける」と噂になった。'],['二人で考えたことにする',6,-4,'信',-2,'後輩は微妙な顔をした。']]],
+['派閥の誘い','支店の先輩に「次の所長はA派だ。こっちに付け」と飲みに誘われた。',[['喜んで派閥に入る',10,-8,'信',-3,'後ろ盾はできたが、色も付いた。'],['飲みには行くが約束はしない',2,4,'信',2,'大人の距離感を保った。'],['きっぱり断る',-8,6,'信',3,'筋は通した。風当たりは少し強い。']]],
+['数字の締め','月末。所長が「この原価、来月に回せないか」とつぶやいた。',[['言われた通り付け替える',12,-8,'信',-15,'帳尻は合った。だが記録は残る。'],['正しく計上し、挽回策を出す',-4,6,'原',8,'渋い顔だったが、策は採用された。'],['聞こえなかったふりをする',-2,-3,'原',0,'問題は先送りになった。']]],
+['他社からの電話','同業の知人が「今度の入札、お互い調整しないか」と言ってきた。',[['話だけ合わせる',0,0,'信',-30,'談合は犯罪。話を合わせるだけでも重大な違反だ。'],['断って上司と法務に報告する',5,5,'信',10,'正しい対応。会社と仲間を守った。'],['断るが誰にも言わない',0,0,'信',-5,'報告しなければ会社は備えられない。']]],
+['合材工場との衝突','工場長が「急な数量変更ばかりだ」と怒っている。',[['直接出向いて謝り、予定表を共有する',0,10,'品',5,'次から融通が利くようになった。'],['所長から言ってもらう',-6,-8,'信',-3,'「自分で来い」とこじれた。'],['電話で言い返す',-3,-10,'品',-6,'朝一の出荷が後回しになった。']]],
+['民間のお客様','店舗の駐車場工事で、担当者が開店に間に合わせろと無理を言う。',[['できますと即答する',6,-10,'安',-8,'現場にしわ寄せが来た。'],['工程を示して分割施工を提案する',8,6,'信',6,'次の仕事の相談までもらえた。'],['無理ですと断る',-8,0,'信',-4,'代案がないと信頼は得にくい。']]]];
+function politics(){G.polDay=G.day;const e=POL[(G.day/2-1)%POL.length];hud();show(`<h3>社内: ${e[0]}(${chief().n})</h3><p>${e[1]}</p>`,shuffle(e[2]).map(([t,b,p,k,n,r])=>[t,()=>{const c=x=>Math.max(0,Math.min(100,x));G.boss=c(G.boss+b);G.peer=c(G.peer+p);score(k,n);let extra='';if(G.boss-G.peer>=30){G.boss=c(G.boss-15);extra='<p>「あいつはゴマスリだ」と噂が立ち、上司も距離を置いた。</p>'}if(G.peer>=70){score('安',3);extra+='<p>仲間が危険を早めに教えてくれた。安全+3</p>'}save();hud();show(`<h3>その後</h3><p>${r}</p>${extra}`,[['仕事へ',brief]])}]))}
+// 営業所: [名前,屋根の色,紹介]
+const OFF=[['四国支店 松山営業所',0x2457a7,'自前の合材工場がある地域密着の営業所。噂も早い。'],['西関東支店 横浜営業所',0xb5582f,'物流施設と夜間工事が多く、営業の声が大きい。'],['東北支店 仙台営業所',0x3f7d4a,'復旧工事と雪の季節に鍛えられる。'],['中部支店 名古屋営業所',0x6b4a8a,'工場構内とテストコースの仕事が多い。'],['関西支店 神戸営業所',0x1f7a8c,'港のヤードと商店街。調整ごとが多い。'],['九州支店 北九州営業所',0x8c3b3b,'空港と港の大型工事を抱える。'],['中国支店 広島営業所',0x7a6a2a,'斜面と水害対策に強い。'],['北海道支店 札幌営業所',0x4a6a8a,'短い施工期間に工事が集中する。']];
+// 工事: [現場名,景色,地面の色,[[場面,文,[[行動,点,{評価},結果]]]×3],成功,失敗]
+const PJ=[
+['駅前スーパー駐車場','shop',0x55585c,[
+['着工','店は営業したまま舗装する。店長は「駐車台数は減らすな」。',[['夜間と区画分けの計画を作る',2,{原:-3},'店長は図面を見て頷いた。'],['昼に一気にやる',0,{安:-6},'買い物客がコーンの間を歩き回った。']]],
+['中盤','雨の後、一角の路盤がぶよぶよしている。開店セールは来週。',[['掘り返して路盤を入れ替える',2,{原:-6,品:6},'早瀬さんが工程の説明に走ってくれた。'],['そのまま舗装する',-2,{原:3,品:-8},'表面はきれいに仕上がった。今は。']]],
+['引渡し','店長が水たまりを1か所見つけた。',[['その日のうちに直す',2,{信:5},'店長は缶コーヒーを配った。'],['許容範囲だと説明する',0,{信:-4},'店長は黙ってサインした。']]]],
+'セール初日は満車。2号店の相談が来た。','半年後、ひび割れの電話が鳴った。'],
+['高速道路の夜間補修','highway',0x2f3236,[
+['着工','規制時間は21時から翌6時。1分の遅れも許されない。',[['中止の判断時刻を先に決める',2,{安:3},'全員の腹が決まった。'],['気合で間に合わせると伝える',0,{安:-5},'源さんは渋い顔をした。']]],
+['中盤','午前3時、切削した下からさらに深い傷みが出た。',[['範囲を絞り、発注者に報告して別日を提案',2,{信:6,原:-3},'監督員は即座に調整してくれた。'],['黙って上から舗装する',-3,{品:-10},'傷みは舗装の下に隠れた。']]],
+['引渡し','5時40分。路面温度がまだ高い。',[['解放の遅れを先に連絡し、冷却する',2,{安:4,信:3},'20分の遅れで済んだ。'],['時間通りに解放する',-1,{品:-7},'タイヤの跡がうっすら残った。']]]],
+'発注者から次の区間も任せたいと言われた。','わだちが出て、再施工が決まった。'],
+['空港の誘導路','airport',0x6f7478,[
+['着工','入場には全員の身分確認と持ち込み工具の点検がある。',[['前日に名簿と工具を全部確認',2,{安:4},'一番乗りで入場できた。'],['当日の朝にまとめてやる',0,{原:-5},'作業開始が2時間遅れた。']]],
+['中盤','撤収時、ボルトが1本足りない。',[['全員で見つかるまで探す',2,{安:8,原:-4},'側溝の脇で見つかった。'],['最初から無かったことにする',-3,{信:-15},'翌朝の点検で発見され大問題になった。']]],
+['引渡し','平坦性の検査。一部がぎりぎりだ。',[['自分から測定値を示して手直し',2,{品:6,信:5},'検査官の表情が和らいだ。'],['良い測点だけ見せる',-2,{信:-8},'別の測点を指定された。']]]],
+'会社の実績として社内報に載った。','指名停止こそ免れたが、次は声がかからない。'],
+['雪国の峠道','mountain',0xdfe6ea,[
+['着工','初雪まで3週間。片側交互通行で住民の通院路でもある。',[['住民に通行時間を知らせて回る',2,{信:6},'おばあさんが漬物をくれた。'],['看板だけ立てる',0,{信:-5},'渋滞で苦情が役所に入った。']]],
+['中盤','合材が山を登る間に冷めてしまう。',[['保温と出荷間隔を工場と詰める',2,{品:7},'岩田さんが早朝から動いてくれた。'],['冷めたまま使う',-2,{品:-10},'締固まりが甘い。']]],
+['引渡し','吹雪の予報。仕上げが50m残った。',[['打ち切って春に回し、安全に養生',2,{安:6},'誰もけがをせず山を下りた。'],['吹雪の中でやり切る',-1,{安:-9},'帰りのトラックが立ち往生した。']]]],
+'春、道は無傷だった。町内会から礼状が届いた。','雪解けと共に穴だらけになった。']];
+const J=(n,t,c,a,b,ok,ng)=>[n,t,c,[a,b].map(([x,g,gr,w,wr],i)=>[i?'山場':'着工',x,[[g,2,{品:4,原:-3},gr],[w,0,{品:-6,原:2},wr]]]),ok,ng];
+PJ.push(
+J('寺院の参道改修','temple',0xb8afa0,['参拝者を通しながら石畳風の半たわみ性舗装をする。','区画を分けて通路を確保','住職も安心した。','全面を閉鎖する','門前の店から苦情が来た。'],['母体の舗装に注ぐミルクの前に雨雲が来た。','注入を延期して養生','目地まで美しく仕上がった。','急いで注入する','白いむらが残った。'],'参道の写真が施工事例になった。','色むらの手直しになった。'),
+J('陸上競技場の改修','field',0xa8483a,['トラックの高さに厳しい基準がある。','測点を増やして管理','勾配がぴたりと出た。','従来の測点で済ます','検測で不陸が出た。'],['大会の日程が前倒しになった。','工区を分け順に引き渡す','選手の練習に間に合った。','養生期間を削る','表面に跡が残った。'],'こけら落としに招かれた。','大会後に改修となった。'),
+J('高校の人工芝グラウンド','field',0x2f8f4e,['水はけを良くしたい。下は透水性舗装だ。','透水の試験をしてから芝を張る','雨上がりすぐに使えた。','試験を省く','水が一部にたまった。'],['部活の生徒が資材置き場の近くを通る。','柵と通路を分ける','顧問に感謝された。','声かけだけにする','ボールが重機の下に入った。'],'生徒から寄せ書きが届いた。','保護者会で説明を求められた。'),
+J('テニスコート新設','field',0x2f6f9f,['基層に小さな凹みがある。','直してから表層へ','水たまりは出なかった。','表層で隠す','球の跳ね方が変だと言われた。'],['塗装の日に湿度が高い。','翌日に回す','発色が良かった。','塗ってしまう','膨れが出た。'],'公式戦の会場に選ばれた。','塗り直しになった。'),
+J('自動車テストコース','track',0x3a3d42,['傾いたバンク部の舗装。機械が滑る。','試験施工で手順を固める','本番は一度で決まった。','経験で始める','端部の密度が足りない。'],['依頼主の開発情報が見える現場だ。','撮影禁止と端末管理を徹底','信頼されて次期工事の話が出た。','注意書きだけ貼る','作業員の写真が問題になった。'],'走行試験の評価は上々。','再切削になった。'),
+J('競馬場の走路改修','track',0x8a6a45,['開催の合間の短い工期だ。','先に材料と人を押さえる','予定どおり着手できた。','様子を見て手配','砂の納入が遅れた。'],['排水層に詰まりを見つけた。','報告して交換する','大雨でも開催できた。','見なかったことにする','大雨で中止になった。'],'来年の改修も任された。','主催者の信用を失った。'),
+J('コンテナヤード舗装','port',0x8b9094,['重いコンテナに耐えるコンクリート舗装だ。','目地位置を荷役側と確認','使い勝手が良いと好評。','図面だけで進める','目地の上に荷が集中した。'],['夏の打設で乾きが早い。','散水と被覆で養生','ひび割れは出なかった。','自然に任せる','表面に細かいひびが走った。'],'港の別区画も受注した。','打ち直しが出た。'),
+J('物流倉庫の造成と外構','factory',0x6b6f72,['地盤が軟らかい。','追加調査して地盤改良を提案','施主は数字を見て納得した。','黙って設計どおり','沈下の兆しが出た。'],['建築工事と車両の動線がぶつかる。','毎朝の合同調整','手待ちが消えた。','早い者勝ち','ダンプが立ち往生した。'],'次の拠点も指名された。','段差の補修に追われた。'),
+J('災害で崩れた道の復旧','mountain',0x8a7b63,['夜明けの現場。斜面はまだ動いている。','監視員と避難路を決める','小崩落があったが全員無事。','すぐ重機を入れる','落石がキャビンをかすめた。'],['孤立集落から早く通してと声が上がる。','仮の1車線を先に開ける','救急車が通れた。','完全復旧まで閉鎖','住民の不安が募った。'],'集落の人が手を振ってくれた。','再崩落で工期が延びた。'),
+J('工場跡地の土壌浄化','factory',0x7a6548,['油の混じった土が想定より広い。','調査範囲を広げて報告','追加契約になった。','範囲内だけ処理','後で残りが見つかった。'],['搬出のトラックから土がこぼれそうだ。','シートと洗車を徹底','近隣の苦情はゼロ。','急いで出す','道路が汚れ通報された。'],'土地は無事に引き渡された。','再調査を命じられた。'),
+J('商店街のカラー舗装','shop',0xa86b50,['店ごとに開店時間が違う。','一軒ずつ回って工程を決める','差し入れが届いた。','回覧板で済ます','朝の搬入とぶつかった。'],['色が見本と違うと会長が言う。','試し塗りを並べて確認','会長が笑った。','同じ色だと言い切る','話がこじれた。'],'祭りが新しい道で開かれた。','塗り直し費用を負担した。'),
+J('地下の雨水貯留施設','factory',0x5f6b73,['掘削中に地下水が湧いた。','止めて排水計画を見直す','土留めは保たれた。','ポンプ1台で続行','底が緩んだ。'],['酸素の薄い場所に入る必要がある。','濃度測定と換気をする','安全に作業できた。','短時間なら入る','作業員がふらついた。'],'大雨で施設が街を守った。','漏水の調査が続いた。'));
+const offc=()=>OFF[(G.tr||0)%OFF.length],pj=()=>PJ[(G.pj||0)*7%PJ.length];
+var wKey='',wG=null;
+function tag(t,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,512,96);g.fillStyle='#1f2d4a';g.font='700 48px sans-serif';g.textAlign='center';g.fillText(t,256,66);const m=new THREE.Mesh(new THREE.PlaneGeometry(10,1.9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));m.position.set(x,y,z);wG.add(m)}
+function world(){const p=pj(),o=offc(),k=p[0]+o[0];if(k===wKey)return;wKey=k;if(!wG){wG=new THREE.Group();S.add(wG)}wG.clear();spot.site[2]=p[0];
+box(15,.8,10,o[1],-24,7.4,-18,wG);tag(o[0],-24,6,-12.9);box(26,.06,28,p[2],45,.05,22,wG);tag(p[0],45,6,8);const t=p[1];
+for(let i=0;i<6;i++){const x=35+i*4;
+if(t==='field'){box(.2,.02,24,0xffffff,x,.1,22,wG);if(i<2)box(.2,3,8,0xffffff,35+i*20,1.5,22,wG)}
+if(t==='track'){box(3,.1,2,i%2?0xd9483b:0xffffff,x,.1,9,wG);box(3,1,.4,0xf4f4f4,x,.5,37,wG)}
+if(t==='temple'){box(1.4,.6,1.4,0x8d9095,x,.3,12,wG);if(i<2){box(1,7,1,0xb0342a,40+i*10,3.5,34,wG);box(13,1,1.2,0xb0342a,45,7,34,wG)}}
+if(t==='port'){box(3.6,2.4,6,[0xb5582f,0x2457a7,0x3f7d4a][i%3],x,1.2,35,wG);if(i%2)box(3.6,2.4,6,0xd9b23b,x,3.6,35,wG)}
+if(t==='factory'){box(4,6,6,0xc9ccc8,x,3,38,wG);box(1.5,1.2,1.5,0x8a6a45,x,.6,12,wG)}
+if(t==='shop'){box(.15,.02,6,0xffffff,x,.1,24,wG);box(4,5,5,i%2?0xd9483b:0xf1ead8,x,2.5,38,wG)}
+if(t==='highway'){box(3,1,.5,i%2?0xf2b705:0xf4f4f4,x,.5,12,wG);cyl(.15,8,0x888888,x,4,34,wG);box(1,.3,1,0xfff2a0,x,8,34,wG)}
+if(t==='airport'){box(2,.02,.5,0xf2b705,x,.1,22,wG);if(i<1){box(14,2,2,0xf4f4f4,46,3,34,wG);box(3,.3,16,0xc9ccd0,46,3,34,wG);box(.3,4,2,0x2457a7,52,5,34,wG)}}
+if(t==='mountain'){box(5,4+i%3*3,5,0x77706a,x,2,39,wG);cyl(.9,4,0x2f5d3a,x,2,32,wG);box(1.6,.6,1.6,0xffffff,x,4.3,32,wG)}}}
+function story(){G.stDay=G.day;world();const p=pj(),ch=(G.ch||0)%p[3].length,[when,text,acts]=p[3][ch];
+show(`<h3>${p[0]} ${when}</h3><p>${ch?'':offc()[0]+': '+offc()[2]+'<br><br>'}${text}</p>`,shuffle(acts).map(([t,n,v,r])=>[t,()=>{G.pt=(G.pt||0)+n;for(const k in v)score(k,v[k]);G.ch=ch+1;let end='';
+if(G.ch>=p[3].length){const ok=G.pt>=p[3].length+1;score('信',ok?8:-8);G.boss=Math.max(0,Math.min(100,G.boss+(ok?6:-6)));end=`<h3>${ok?'完工':'残った課題'}</h3><p>${p[ok?4:5]}</p>`;G.ch=0;G.pt=0;G.pj=(G.pj||0)+1}
+save();hud();show(`<p>${r}</p>${end}`,[['仕事へ',brief]])}]))}
+function brief(){if(G.day%2===1&&G.stDay!==G.day)return story();if(G.day%2===0&&G.polDay!==G.day)return politics();plan();save();hud();show(`<h3>${G.day}日目の朝</h3><p>社外: ${winter()?'冬場。合材がすぐ冷える。':NEWS[G.day%NEWS.length]}</p><p>${esc(G.name)}さん(${RANKS[G.rank]})の本日の仕事は${G.plan.length}件です。</p>`,[['出勤する']])}
+function score(k,n){G.v[k]=Math.max(0,Math.min(100,G.v[k]+n))}
+function next(){G.task++;if(G.task<G.plan.length){save();hud();return}
+for(const k in G.v)G.v[k]-=(G.v[k]-50)*.08;G.day++;G.rankDay++;G.task=0;G.plan=null;save();hud();
+if(G.rank<10&&G.rankDay>=NEED[G.rank])return review();if(G.day%4===0)return after();show('<h3>退勤</h3><p>お疲れさまでした。進み具合は保存しています。ここで休んでも大丈夫です。</p>',[['翌日へ',brief]])}
+function review(){const v=Object.values(G.v),a=v.reduce((x,y)=>x+y)/4,ok=a+(G.boss-50)/10>=65&&Math.min(...v)>=45;
+if(ok){G.rank++;G.rankDay=0}else G.rankDay-=4;save();hud();
+show(`<h3>人事面談</h3><p>${ok?`辞令「${esc(G.name)}を${RANKS[G.rank]}に任ずる」`:'「今回は見送り。あと4日、苦手を固めよう」'}</p><p>総合評価 ${Math.round(a)}点(昇進には65点以上、各項目45以上)</p>${G.rank===10?'<p>社長に就任しました。長い道のりでした。この先も勤務を続けられます。</p>':''}`,[['次へ',ok&&[2,4,5,6,7].includes(G.rank)?transfer:ok&&G.rank===8?()=>{G.city='本社';save();deco();brief()}:brief]])}
+function transfer(){const go=c=>()=>{G.city=c;G.rel=Math.max(30,G.rel-15);G.boss=50;G.tr=(G.tr||0)+1;save();deco();brief()};
+show('<h3>転勤の辞令</h3><p>次の勤務地の希望を出してください。転勤すると、つながりは一から築き直しに近くなります。</p><small>「所長の友人いわく、大きい都市の方が簡単らしい」を難易度に反映しています。実際は地域や時期で違います。</small>',['大都市','地方都市','山間・雪国'].map(c=>[c+':'+CITY[c].note,go(c)]))}
+const AFTER=[
+['飲み会の誘い','工事課の打ち上げ。明日は朝から現場。',[['一次会で帰り、皆にお礼を言う',6,'安',3],['朝まで付き合う',8,'安',-10],['理由を伝えて欠席し、昼に声をかける',1,'安',4]]],
+['後輩との飲み','後輩は酒が飲めない様子。',[['好きな飲み物でいいと伝え、話を聞く',7,'信',4],['場の空気だと言って勧める',-12,'信',-10]]],
+['下請け(協力会社)との付き合い','舗装班の社長「次の現場、単価が厳しい」',[['内訳を一緒に確認し、書面で協議する',9,'信',4],['「嫌なら他に頼む」と押し切る',-15,'信',-12],['口約束で後払いにする',-6,'原',-10]]],
+['元請けからの依頼','当社が下請けの現場。契約外の追加作業を頼まれた。',[['範囲と費用、工期を書面で確認して受ける',7,'原',5],['関係のため無償で全部やる',3,'原',-10],['話を聞かずに断る',-9,'信',-4]]],
+['発注者の担当者から','役所の担当者と駅前で会った。「一杯どう?」',[['丁重に断る',2,'信',5],['会社の経費でごちそうする',0,'信',-15]]]];
+function after(){const e=AFTER[G.day/4%AFTER.length|0];show(`<h3>退勤後: ${e[0]}</h3><p>${e[1]}</p>`,shuffle(e[2]).map(([t,r,k,n])=>[t,()=>{G.rel=Math.max(0,Math.min(100,G.rel+r));score(k,n);save();hud();show(`<h3>翌朝</h3><p>つながり ${r>0?'+':''}${r} / ${NAMES[k]} ${n>0?'+':''}${n}</p>`,[['翌日へ',brief]])}]))}
+function manage(){const o=G.off,big=G.city==='大都市'?1.2:G.city==='本社'?1:G.city==='地方都市'?1:.85;
+const run=(need,gain)=>()=>{const cap=o.staff+(G.rel>=60?2:0),over=need-cap,p=Math.round((gain-o.staff*25-(over>0?over*90:0))*big);o.cash+=p;o.morale=Math.max(0,Math.min(100,o.morale+(over>0?-over*4:3)));score('原',p>0?5:-8);score('安',over>2?-8:2);invest(p)};
+show(`<h3>営業所の管理</h3><p>資金 ${o.cash}万円、人員 ${o.staff}人、士気 ${o.morale}</p><p>どの受注で回しますか?つながりが60以上なら協力会社の応援で2人分増えます。</p>`,[['小型工事中心(必要8人)',run(8,420)],['中型を組み合わせる(必要12人)',run(12,720)],['大型工事を取る(必要17人)',run(17,1150)]])}
+function invest(p){const o=G.off,end=()=>{if(o.morale<30&&o.staff>5){o.staff--;o.morale+=10}save();next()};
+show(`<h3>収支 ${p>=0?'+':''}${p}万円</h3><p>次の一手は?</p>`,[['人を1人採用(300万円)',()=>{if(o.cash>=300){o.cash-=300;o.staff++}end()}],['休暇と面談を増やす(150万円)',()=>{if(o.cash>=150){o.cash-=150;o.morale=Math.min(100,o.morale+15)}end()}],['資金を残す',end]])}
+const town=new THREE.Group();S.add(town);
+function deco(){town.clear();const c=G.city;for(let i=0;i<22;i++){const x=-66+i*6.3,z=-48-(i%3)*4;if(c==='大都市'||c==='本社'){const h=10+(i*7)%19;box(4.5,h,4,[0x8fa3b0,0xb8b2a6,0x6d7f95][i%3],x,h/2,z,town)}else{const snow=c==='山間・雪国';add(new THREE.ConeGeometry(snow?6:2,snow?13+i%4*3:5,7),snow?(i%2?0xe8eef2:0x55705c):0x3f6b3a,x,snow?6:2.5,z,town)}}
+if(c==='本社'){box(9,30,7,0x5b7f9c,-44,15,-22,town)}}
+function title(){busy=true;const d=document.createElement('div');d.id='title';d.innerHTML='<div><h1>舗装施工管理シミュレーター</h1><p>前田道路(非公式・学習用)</p><i></i><button>出勤する</button></div><small>非公式の学習用です。前田道路株式会社とは関係ありません。営業所の名称と所在地は公開情報、人物・工事・数値は架空です。</small>';document.body.append(d);d.querySelector('button').onclick=()=>{d.remove();busy=false;menu()}}
+function register(){show('<h3>社員登録</h3><p>前田道路の舗装施工管理シミュレーターへようこそ。あなたの名前を入力してください。</p><input id="nm" maxlength="12" placeholder="例: 山田 太郎"><small>社長まで約170日分。1日数分で、何回にも分けて遊べます。</small>',[['入社する',()=>{const n=$('nm').value.trim();if(!n)return register();G=fresh();G.name=n;deco();brief()}]])}
+function menu(){if(!G.name)return register();show(`<h3>おかえりなさい、${esc(G.name)}さん</h3><p>${RANKS[G.rank]}、${G.day}日目(${cloudState})</p>`,[['続きから',()=>{plan();hud()}],['最初からやり直す',()=>show('<h3>本当に消しますか?</h3><p>今のデータは上書きされます。</p>',[['やめる',menu],['消して最初から',register]])]])}
+async function boot(){show('<h3>読み込み中</h3><p>セーブデータを確認しています。</p>',[]);let local=null,remote=null;
+try{local=JSON.parse(localStorage.getItem('maeta'))}catch(e){}
+const limit=p=>Promise.race([p,new Promise((_,n)=>setTimeout(()=>n(Error('timeout')),10000))]);
+try{const db=window.claude?await limit(claude.use('db')):null,user=db?await limit(claude.use('user')):null;
+if(db&&user){const ref=db.doc('data/users/'+await limit(user.id())+'/save');const snap=await limit(ref.get());if(snap.exists)remote=JSON.parse(JSON.stringify(snap.data()));
+else if(snap.metadata&&snap.metadata.fromCache)throw Error('cache');cloud=ref;cloudState='クラウド接続'}else cloudState='端末保存のみ'}catch(e){cloudState='クラウド読込失敗(端末保存のみ)'}
+const best=[remote,local].filter(x=>x&&x.v).sort((p,q)=>q.ts-p.ts)[0];if(best)G={...fresh(),...best};deco();hud();title()}
+// 上司: 好む姿勢と嫌う姿勢で評価が変わる。 正=正直 速=速さ 顔=根回し 金=採算 人=人を守る
+const CHIEF=[
+{n:'鬼塚所長',d:'現場叩き上げ。怒鳴るが、部下の失敗は自分でかぶる。酒が入ると涙もろい。',like:'正人',hate:'顔',good:'「よし。責任は俺が持つ」',bad:'「小細工するな!」'},
+{n:'白川所長',d:'数字に細かい。定時で帰る。褒めないが、記録はすべて覚えている。',like:'金正',hate:'速',good:'「妥当です」',bad:'「根拠は?」'},
+{n:'丸山所長',d:'愛想がよく支店に顔が利く。面倒は嫌い。手柄の話には敏感。',like:'顔速',hate:'正',good:'「君は分かってるねえ」',bad:'「それ、今言う必要ある?」'},
+{n:'藤堂所長',d:'若くして昇進した理論派。面倒見はいいが、抱え込みがち。',like:'人正',hate:'金',good:'「一緒にやろう」',bad:'「人を数字で見ないで」'}];
+const chief=()=>CHIEF[(G.tr||0)%CHIEF.length];
+// 事件: id:[場所,部署,相手,状況,[[行動,姿勢,{評価},部署の信頼,結果,後日の事件]]]
+const CASE={
+a:['site','工事課','職長の源さん','掘削中に図面にない管が出た。ダンプは待機中。源さんは「古い管だ、切っちまえ」。',[['止めて管理者を調べる','正',{安:8,原:-6},5,'半日止まった。管は生きているガス管だった。'],['手掘りで避けて進める','速',{安:-5,原:3},3,'工程は守れた。管の記録は残らなかった。','z'],['所長に電話して判断を仰ぐ','顔',{信:2,原:-3},-3,'源さんは「自分で決められねえのか」と不満顔。']]],
+b:['site','機械担当','オペの金城さん','ローラーが突然故障。合材のダンプがあと3台来る。',[['他の営業所に機械を借りる','顔',{原:-8,品:6},5,'借りを作ったが締固めは間に合った。'],['出荷を止め、打ち切り目地を作る','正',{原:-5,品:3,信:3},0,'残りは翌日。お客様に説明した。'],['小型機で何とか仕上げる','速',{品:-10,原:4},-5,'見た目は仕上がった。','y']]],
+c:['site','安全環境部','安全担当の西さん','抜き打ちパトロールの日。若手がヘルメットの顎ひもを外していた。',[['その場で作業を止めて全員で確認','人',{安:8,原:-3},6,'西さんは報告書に改善例として書いた。'],['西さんが来る前にそっと直させる','顔',{安:-3},-5,'見られていた。'],['指摘を受け、自分の指導不足と認める','正',{安:3,信:5},5,'若手がかばってくれたと感謝した。']]],
+d:['site','協力会社','社長の大野さん','大野さんから「人が足りない。明日は半分しか出せない」。',[['工程を組み替える','人',{原:-4,安:3},8,'大野さんは恩を忘れないと言った。'],['契約どおり出してくれと迫る','速',{原:4,安:-6},-10,'慣れない応援が来て現場がぎくしゃくした。','x'],['支払い条件の相談に乗る','金',{原:-6,信:4},6,'人繰りの本当の事情を話してくれた。']]],
+e:['office','営業部','営業の早瀬さん','早瀬さんが勝手に「2週間早く終わる」と客に約束してきた。',[['一緒に客へ行き、工程を説明し直す','正',{信:6},-3,'早瀬さんは渋々だが、客は納得した。'],['夜間作業を入れて受ける','速',{原:-7,安:-6},10,'営業は大喜び。現場は疲れ切った。','x'],['追加費用を条件に受ける','金',{原:6,信:-3},2,'客は考え込んだが、条件をのんだ。']]],
+f:['office','管理課(経理)','経理の水野さん','締め切り後に協力会社の請求書が机から出てきた。',[['すぐ水野さんに謝って相談する','正',{信:5,原:-2},3,'小言は長いが、処理してくれた。'],['来月分に混ぜる','金',{信:-8,原:3},-8,'水野さんの目は鋭かった。','w'],['大野さんに待ってもらう','顔',{信:-6},-2,'支払いを待たせたことが支店に伝わった。']]],
+g:['office','工事課','後輩の佐久間','後輩が「もう辞めたいです」と小声で言った。',[['仕事を止めて1時間聞く','人',{安:3},10,'原因は一人で抱えた写真整理だった。分担を変えた。'],['所長に早めに相談する','正',{信:3},3,'面談が組まれた。佐久間は少し驚いた。'],['「みんな通る道だ」と励ます','速',{安:-3},-10,'佐久間は黙って席に戻った。','v']]],
+h:['plant','合材工場','工場長の岩田さん','プラントが停止。他現場と出荷の取り合いになった。',[['他現場に先を譲る','人',{品:2,原:-4},10,'岩田さん「次はお前を先にする」'],['所長の名前を出して優先させる','顔',{原:2},-12,'出荷は来たが、工場の空気は冷えた。'],['他社の合材を手配する','金',{原:-8,品:-2},-6,'間に合ったが、社内の利益は外へ出た。']]],
+i:['plant','試験室','試験担当の森さん','抽出試験でアスファルト量が規格ぎりぎり外れた。出荷は始まっている。',[['出荷を止めて原因を調べる','正',{品:10,原:-8,信:4},6,'骨材の計量器のずれが見つかった。'],['再試験の結果を待ちながら出荷','速',{品:-8},-5,'再試験も外れた。','y']]],
+j:['city','役所対応','監督員の田村さん','田村さんが書類の日付の食い違いを指摘した。',[['事実を説明し、正しい記録を出し直す','正',{信:8,原:-2},0,'時間はかかったが信用された。'],['日付を書き直して出す','速',{信:-15},0,'原本との違いを見抜かれた。','w']]],
+k:['home','住民対応','近所の松本さん','「振動で壁にひびが入った!」と住民が怒っている。',[['一緒に確認し、写真と事前調査を照合する','正',{信:7},0,'以前からのひびと分かり、松本さんも納得した。'],['その場で弁償を約束する','顔',{原:-10,信:-3},-3,'近所から同じ申し出が続いた。'],['夜に改めて訪ね、話をじっくり聞く','人',{信:5},3,'本当の不満は、朝の車の出入りだった。']]],
+z:['office','工事課','所長','前に避けた管から漏れが起き、記録がないと問われた。',[['自分の判断だと認める','正',{安:-5,信:5},0,'始末書になった。再発防止を任された。'],['職長の判断だったと言う','顔',{信:-12},-15,'源さんは二度と目を合わせなかった。']]],
+y:['office','営業部','早瀬さん','引き渡した舗装にわだちが出たと客から苦情。',[['原因を説明して打ち換える','正',{原:-12,信:8},3,'痛い出費だが取引は続いた。'],['重い車のせいだと説明する','顔',{信:-12},-8,'次の見積依頼は来なかった。']]],
+x:['office','安全環境部','西さん','疲れがたまり、現場で接触事故寸前の出来事が起きた。',[['隠さず報告して工程を見直す','人',{安:8,原:-5},8,'全社の注意喚起に使われた。'],['現場内だけで注意する','顔',{安:-10},-6,'後で別の作業員から支店に伝わった。']]],
+w:['office','本社監査','監査担当','監査で書類の不自然さを指摘された。',[['経緯を全部話す','正',{信:3},0,'厳重注意。そこで踏みとどまれた。'],['覚えていないと言う','顔',{信:-20},-5,'調査は長引き、評価に傷が残った。']]],
+v:['office','総務','総務の小林さん','佐久間の退職届が出た。引き継ぎは白紙だ。',[['本人に謝り、異動という道を一緒に探す','人',{信:5},6,'佐久間は試験室への異動を選んだ。'],['残った皆で分担する','速',{安:-8},-6,'残業が増え、不満がたまった。']]]};
+function trouble(q){G.later=G.later||[];G.dep=G.dep||{};G.seen=G.seen||[];
+let id,i=G.later.findIndex(l=>l[0]<=G.day);
+if(i>=0)id=G.later.splice(i,1)[0][1];else{const all=Object.keys(CASE).filter(k=>k<'v'),here=all.filter(k=>CASE[k][0]===q.at&&!G.seen.includes(k)),any=all.filter(k=>!G.seen.includes(k));id=shuffle(here.length?here:any.length?any:all)[0];G.seen=[...G.seen,id].slice(-9)}
+const [,dept,who,text,acts]=CASE[id],b=chief(),trust=G.dep[dept]??50;
+show(`<h3>${dept}: ${who}</h3><p>${text}</p><small>${b.n}: ${b.d}<br>${dept}との信頼 ${trust}</small>`,shuffle(acts).map(([t,st,v,d,r,f])=>[t,()=>{const c=x=>Math.max(0,Math.min(100,x));for(const k in v)score(k,v[k]);G.dep[dept]=c(trust+d);
+const like=b.like.includes(st),hate=b.hate.includes(st);G.boss=c(G.boss+(like?8:hate?-8:0));
+let more='';if(trust>=70){score('信',3);more=`<p>${dept}の仲間が先回りして助けてくれた。</p>`}else if(trust<=30){score('原',-4);more=`<p>${dept}の協力が得られず、手間が増えた。</p>`}
+if(f)G.later.push([G.day+2,f]);save();hud();show(`<h3>結果</h3><p>${r}</p><p>${b.n}${like?b.good:hate?b.bad:'「分かった」'}</p>${more}`,[['次へ',next]])}]))}
+function start(){const q=cur();if(q.o)return trouble(q);if(q.game==='roll')return rollStart(q);if(q.game==='aim')return aimStart();if(q.game==='mg')return manage();
+const o=q.o.map((t,i)=>[t,i]).sort(()=>Math.random()-.5);
+show(`<h3>${q.n}</h3><p>${q.t}</p>`,o.map(([t,i])=>[t,()=>{const ok=i===0;score(q.k,ok?6:-CITY[G.city].pen);show(`<h3>${ok?'よくできた':'それはまずい'}</h3><p>${ok?'':'正しくは「'+q.o[0]+'」。'}${q.w}</p>`,[['次へ',next]])}]))}
+function aimStart(){let t=0;show('<h3>測量</h3><p>動く読み値が中央に来たら止める。</p><div style="position:relative;height:24px;border:2px solid"><i style="position:absolute;left:50%;width:3px;height:100%;background:#f2b705"></i><b id="nd" style="position:absolute;width:6px;height:100%;background:#ff2d55"></b></div>',[['ここで読み取る',()=>{clearInterval(id);const e=Math.abs(Math.sin(t))*50;score('品',e<8?10:e<20?3:-8);show(`<h3>誤差 ${Math.round(e)}mm</h3><p>${e<8?'正確だ。':'測り直しが必要になることもある。落ち着いて。'}</p>`,[['次へ',next]])}]]);const id=setInterval(()=>{t+=.07;const n=$('nd');if(n)n.style.left=(50+Math.sin(t)*49)+'%'},30)}
+function rollStart(q){show(`<h3>${q.n}</h3><p>ローラーで全面を2回ずつ締め固める。1回目は110℃以上、仕上げは70℃以上のうちに。黒い舗装が緑がかれば完了。</p>`,[['転圧開始',()=>{mode='roll';const cells=[];for(let i=0;i<4;i++)for(let j=0;j<12;j++){const x=RX-3.75+i*2.5,z=RZ-6+j*3;cells.push({x,z,n:0,in:false,m:box(2.35,.1,2.85,0x151515,x,.15,z)})}roller.position.set(RX-2.5,0,RZ-9);game={cells,temp:155,rate:winter()?2:1.5};hud()}]])}
+function rollStep(dt){const g=game;g.temp-=g.rate*dt;let done=0;for(const c of g.cells){const on=Math.abs(c.x-roller.position.x)<2&&Math.abs(c.z-roller.position.z)<2;if(on&&!c.in){if(c.n===0&&g.temp>=110)c.n=1;else if(c.n===1&&g.temp>=70)c.n=2;c.m.material.color.set([0x151515,0x8a6d1d,0x2f7d4f][c.n])}c.in=on;if(c.n===2)done++}
+$('todo').textContent=`合材 ${Math.round(g.temp)}℃  仕上がり ${Math.round(done/48*100)}%`;
+if(done===48||g.temp<70){const p=Math.round(done/48*100);g.cells.forEach(c=>S.remove(c.m));mode='walk';game=null;roller.position.set(RX+10,0,RZ+18);score('品',p>=94?12:p>=75?2:-12);hud();show(`<h3>仕上がり ${p}%</h3><p>${p>=94?'ムラのない良い舗装だ。':'締固め不足の箇所が残った。端から順に重ねて走ろう。'}</p>`,[['次へ',next]])}}
+let jx=0,jy=0,pid=null;const keys={},st=$('stick');
+function stick(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.max(1,Math.hypot(x,y));jx=x/l;jy=y/l;$('knob').style.transform=`translate(${jx*38}px,${jy*38}px)`}
+st.onpointerdown=e=>{pid=e.pointerId;st.setPointerCapture(pid);stick(e)};st.onpointermove=e=>{if(e.pointerId===pid)stick(e)};
+st.onpointerup=st.onpointercancel=()=>{pid=null;jx=jy=0;$('knob').style.transform=''};
+onkeydown=e=>{keys[e.key.toLowerCase()]=1;if(e.key==='e'&&$('act').style.display==='block')$('act').click()};onkeyup=e=>keys[e.key.toLowerCase()]=0;
+$('act').onclick=start;
+let last=0;const cam=new THREE.Vector3();
+onerror=(m,u,l)=>{$('todo').textContent=`エラー: ${m} (${l}行) この表示を教えてください`};
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;
+let x=jx+((keys.d||keys.arrowright)?1:0)-((keys.a||keys.arrowleft)?1:0),z=jy+((keys.s||keys.arrowdown)?1:0)-((keys.w||keys.arrowup)?1:0);
+if(window.FP&&FP.on){const c=Math.cos(FP.yaw),n=Math.sin(FP.yaw);[x,z]=[x*c+z*n,-x*n+z*c]}
+const o=mode==='roll'?roller:me;
+if(!busy){const sp=(mode==='roll'?12:mode==='drive'?7:22)*dt*(window.FP?FP.move:1);if(o===me&&(x||z))me.rotation.y=Math.atan2(-x,-z);o.position.x=Math.max(-70,Math.min(70,o.position.x+x*sp));o.position.z=Math.max(-55,Math.min(55,o.position.z+z*sp));if(mode==='walk'&&(x||z))me.rotation.y=Math.atan2(x,z);if(mode==='roll')rollStep(dt)}
+const q=cur(),near=mode==='walk'&&!busy&&q&&Math.hypot(me.position.x-spot[q.at][0],me.position.z-spot[q.at][1])<5;
+$('act').style.display=near?'block':'none';if(near)$('act').textContent=(q.o?'呼び出しに対応':q.n+'をする');
+marker.visible=mode==='walk';marker.position.y=5+Math.sin(t/250)*.5;me.visible=mode==='walk';drum.rotation.x=t/600;
+const h=mode==='roll'?24:17;cam.set(o.position.x,h,o.position.z+(mode==='roll'?16:21));C.position.lerp(cam,.12);C.lookAt(C.position.x,1,C.position.z-(mode==='roll'?16:21));
+const night=G.day%9===8;S.background=new THREE.Color(night?0x141c33:0xaed3ea);hemi.intensity=night?.55:.7;sun.intensity=night?.3:.7;
+R.render(S,C);requestAnimationFrame(loop)}
+C.position.set(-24,17,14);requestAnimationFrame(loop);boot();
+</script><style>button:disabled{opacity:.4}button small{display:block;font-size:11px}</style>
+<script>
+// ===== 現場の判断:12案件×状況の組み合わせ。正解はなく、何かを払う =====
+// 行動: [文, 姿勢, 体力, 工程, 原価, 安全, 品質, 信頼, 火種の確率, 火種の内容]
+const cl=x=>Math.max(0,Math.min(100,Math.round(x)));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+</script>
+<style>#mini{position:fixed;right:8px;top:calc(96px + env(safe-area-inset-top,0px));border:2px solid var(--line);z-index:2}#pc{position:fixed;right:16px;bottom:calc(100px + env(safe-area-inset-bottom,0px));width:150px;text-align:center;background:#14532d;color:#fff;display:none}#clk{font-weight:700}</style>
+<canvas id="mini" width="140" height="110"></canvas><button id="pc">パソコンを使う</button>
+<script>
+// ===== 営業所の中 =====
+S.children.filter(m=>m.isMesh&&m.geometry.type==='BoxGeometry'&&m.position.y>1.9&&m.position.x>-32&&m.position.x<-16&&m.position.z<=-13&&m.position.z>=-19).forEach(m=>S.remove(m));
+S.children.filter(m=>m.isSprite&&m.position.x===-24).forEach(m=>m.position.set(-24,5,-31));
+const walls=[];
+function wall(x,z,w,d,h=1.6,c=0xd8d6cc){box(w,h,d,c,x,h/2,z);walls.push([x,z,w/2+.5,d/2+.5])}
+function desk(x,z){wall(x,z,2.6,1.4,1.1,0x9a7650);box(1,.7,.1,0x222831,x,1.55,z-.3);box(.8,.5,.02,0x6fc3ff,x,1.57,z-.24);box(.9,.6,.9,0x333333,x,.5,z+1.3)}
+box(24,.06,18,0xb9c0c4,-24,.1,-21);
+wall(-24,-30,24,.4,3);wall(-36,-21,.4,18);wall(-12,-21,.4,18);wall(-31.5,-12,9,.4);wall(-16.5,-12,9,.4);
+wall(-18,-26.5,.3,7,2.2);
+desk(-32,-26);desk(-28,-26);desk(-32,-20);desk(-28,-20);desk(-15,-27);
+wall(-16,-18,4,2.4,.9,0x6b4f35);for(const i of[-1,1])for(const j of[-1,1])box(.9,.6,.9,0x2457a7,-16+i*1.3,.5,-18+j*2);
+box(5,2,.15,0xffffff,-23,2,-29.7);wall(-35,-14,1,2.4,2.4,0x5d86a6);
+for(const x of[-21,-27])cyl(.4,1.2,0x2f7d4f,x,.6,-13);
+sign('所長席',-15,3.2,-30);
+crew[0].position.set(-32,0,-24.6);
+spot.office=[-22,-19,'営業所'];
+// ===== まちなみ =====
+for(const z of[-6,6])for(let x=-72;x<76;x+=12)if(Math.abs(x)>9){cyl(.15,3,0x555555,x,1.5,z);add(new THREE.SphereGeometry(.35,8,6),0xfff3b0,x,3.1,z)}
+for(let i=-3;i<=3;i++)box(.7,.02,3,0xffffff,i*1.2,.09,7);
+box(14,.05,70,0x4f90b5,58,.06,0);box(16,.4,9,0x8d9499,58,.2,0);
+box(14,.06,12,0x5c9c4a,-52,.08,30);for(let i=0;i<8;i++){const x=-57+(i%4)*3.5,z=26+Math.floor(i/4)*8;cyl(.3,2,0x6b4f35,x,1,z);add(new THREE.SphereGeometry(1.4,8,6),0x3f7d3a,x,2.8,z)}
+wall(-52,-18,9,6,3.5,0xf4f4f4);sign('コンビニ',-52,6,-14);
+wall(42,-20,8,7,4,0xc7b59a);sign('協力会社',42,6.5,-16);
+[[-48,0xd94f3d],[-8,0x2457a7],[40,0xeeeeee]].forEach(([x,c])=>{box(3.6,1,1.8,c,x,.8,2);box(1.8,.8,1.7,c,x-.3,1.7,2)});
+walls.push([-26,24,6.5,4.5],[12,40,3,2.5],[20,40,3,2.5],[28,40,3,2.5]);
+// ===== 時間と感情 =====
+const MOODS=[['上機嫌','「お、ちょうどよかった」',.8],['普通','「ちょっといい?」',1],['焦り','「急いで!時間がない!」',1.15],['イライラ','「また?勘弁してよ」',1.3],['落ち込み','「……実は、困ってて」',1.15]];
+const MINE=[['やる気がある',.85],['いつも通り',1],['眠い',1.2],['不安',1.15],['朝から憂うつ',1.3]];
+const hm=m=>`${Math.floor(m/60)}:${String(Math.floor(m%60)).padStart(2,'0')}`;
+function clock(){const mon=Math.floor((G.day+2)/20);if(G.otM!==mon){G.otM=mon;G.ot=0;G.otHit=false}
+if(G.md!==G.day){G.md=G.day;G.min=480;G.mine=Math.floor(Math.random()*MINE.length)}}
+function spend(n){clock();const over=Math.max(0,G.min+n-Math.max(G.min,1020));G.min+=n;G.ot+=over;if(over&&G.hp!=null)G.hp=cl(G.hp-over/12);
+if(G.ot>2700&&!G.otHit){G.otHit=true;score('信',-8);score('安',-6)}}
+const clk=document.createElement('div');clk.id='clk';$('hud').append(clk);
+// ===== 見積パソコン =====
+const yen=n=>Math.round(n).toLocaleString();
+function newJob(){const A=100*(3+Math.floor(Math.random()*18)),t=pick([4,5]),mc=10000*(15+Math.floor(Math.random()*16));const ton=Math.round(A*t/100*2.35*10)/10,direct=Math.round(ton*12000+A*900+mc);
+return{A,t,mc,ton,direct,budget:Math.round(direct*(1.28+Math.random()*.2)),who:pick(['市役所','工場の駐車場','商業施設','学校の通路','運送会社'])}}
+$('pc').onclick=pc;
+// ===== 毎フレーム =====
+let px=me.position.x,pz=me.position.z,pt=performance.now();
+const mg=$('mini').getContext('2d');
+function tick(t){const dt=Math.min(.05,Math.max(0,(t-pt)/1000));pt=t;const p=me.position;
+if(mode==='walk'){const hit=(x,z)=>walls.some(w=>Math.abs(x-w[0])<w[2]&&Math.abs(z-w[1])<w[3]);if(hit(p.x,p.z)){if(!hit(p.x,pz))p.z=p.z,p.x=px;else if(!hit(px,p.z))p.x=p.x,p.z=pz;else p.set(px,0,pz)}
+if(G.name&&!busy){clock();if(Math.hypot(p.x-px,p.z-pz)>.01)spend(dt*2)}}px=p.x;pz=p.z;
+$('pc').style.display=!busy&&mode==='walk'&&Math.hypot(p.x+15,p.z+25)<3.5||!busy&&mode==='walk'&&Math.hypot(p.x+30,p.z+18)<4?'block':'none';
+if(G.name&&G.min!=null)clk.textContent=`🕒${hm(G.min)}${G.min>1020?' 残業中':''}  今月の残業${(G.ot/60||0).toFixed(1)}h  気分: ${MINE[G.mine||0][0]}`;
+const X=x=>(x+70),Z=z=>(z+55);mg.fillStyle='#7d9461';mg.fillRect(0,0,140,110);mg.fillStyle='#4f90b5';mg.fillRect(X(51),0,14,110);mg.fillStyle='#4a4d50';mg.fillRect(0,Z(-4.5),140,9);mg.fillRect(X(-4.5),0,9,110);
+mg.font='9px sans-serif';mg.textAlign='center';for(const k in spot){const s=spot[k];mg.fillStyle='#fff';mg.fillText(s[2].slice(0,3),X(s[0]),Z(s[1]))}
+const q=cur();if(q){mg.fillStyle='#ff2d55';mg.beginPath();mg.arc(X(spot[q.at][0]),Z(spot[q.at][1])+4,4,0,7);mg.fill()}
+mg.fillStyle='#f2b705';mg.fillRect(X(p.x)-3,Z(p.z)-3,6,6);requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+</script>
+<style>#stat{font-size:11px;white-space:nowrap;overflow-x:auto}
+#xl{position:fixed;inset:0;z-index:12;display:none;background:#0008;padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;color:#111}
+#mon{max-width:760px;height:100%;margin:auto;background:#fff;border:10px solid #16181b;border-bottom-width:26px;border-radius:12px;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
+#xl .bar{background:#107c41;color:#fff;padding:5px 8px;font-size:13px}#xl .fx{display:flex;gap:4px;padding:4px;background:#f3f3f3;align-items:center}
+#xl input{flex:1;min-width:0;padding:6px;font:16px monospace;touch-action:auto}#xl button{display:inline-block;width:auto;margin:0;padding:5px 9px;border:1px solid #888;color:#111;background:#fff;text-align:center}
+#grid{flex:1;overflow:auto;touch-action:pan-x pan-y}#grid table{border-collapse:collapse;width:100%;min-width:420px;font-size:13px}#grid td{border:1px solid #ccc;padding:6px;height:20px}
+#grid td.h{background:#eee;text-align:center;color:#555}#grid td.in{background:#fff6cc}#grid td.sel{outline:3px solid #107c41;outline-offset:-3px}</style>
+<div id="xl"><div id="mon"><div class="bar" id="xt"></div><div class="fx"><b id="cn">B5</b><input id="fx" autocomplete="off" autocapitalize="off"><button id="ok">決定</button></div>
+<div class="fx" id="ops"></div><div id="grid"></div><div class="fx"><button id="send">提出する</button><button id="quit">保存して閉じる</button><small>黄色いマスを入力</small></div></div></div>
+<script>
+// ===== 擬似エクセル =====
+const INP=['B5','D5','D6','D8','D9','D10'];let sel='B5';
+function rows(j){return[['項目','数量','単価','金額'],['舗装面積(㎡)',j.A,'',''],['舗装厚(m)',j.t/100,'',''],['密度(t/㎥)',2.35,'',''],['合材(t)',null,12000,null],['施工費(㎡)',j.A,900,null],['重機回送','','',j.mc],['直接工事費','','',null],['諸経費(30%)','','',null],['見積金額','','',null]]}
+function val(ref,seen={}){const col='ABCD'.indexOf(ref[0]),row=+ref.slice(1)-1;const r=rows(G.job)[row];if(!r)return 0;let v=r[col];if(v===null||v===undefined)v=G.job.cells[ref]||'';
+if(typeof v==='number')return v;v=String(v).normalize('NFKC').replace(/×/g,'*').replace(/÷/g,'/').replace(/,/g,'').toUpperCase().trim();if(!v)return 0;if(v[0]!=='=')return Number(v);
+if(seen[ref])return NaN;seen={...seen,[ref]:1};
+let e=v.slice(1).replace(/SUM\(([A-D]\d+):([A-D]\d+)\)/g,(m,a,b)=>{let t=0;for(let c=a.charCodeAt(0);c<=b.charCodeAt(0);c++)for(let n=+a.slice(1);n<=+b.slice(1);n++)t+=val(String.fromCharCode(c)+n,seen)||0;return`(${t})`}).replace(/[A-D]\d+/g,m=>`(${val(m,seen)})`);
+if(!/^[\d+\-*/().\se]+$/.test(e))return NaN;try{return Function('return '+e)()}catch(x){return NaN}}
+function draw(){const j=G.job;let h='<table><tr><td class="h"></td>'+[...'ABCD'].map(c=>`<td class="h">${c}</td>`).join('')+'</tr>';
+rows(j).forEach((r,i)=>{h+=`<tr><td class="h">${i+1}</td>`;r.forEach((c,k)=>{const ref='ABCD'[k]+(i+1),inp=INP.includes(ref);let t=c??'';if(inp){t=j.cells[ref]?val(ref):'';if(Number.isNaN(t))t='#VALUE!'}if(typeof t==='number'&&Math.abs(t)>=1000)t=Math.round(t).toLocaleString();h+=`<td data-r="${ref}" class="${inp?'in':''}${ref===sel?' sel':''}">${t}</td>`});h+='</tr>'});
+$('grid').innerHTML=h+'</table>';$('cn').textContent=sel}
+$('grid').onclick=e=>{const r=e.target.dataset.r;if(!r)return;const f=$('fx');if(f.value[0]==='='&&/[=+\-*/(:×÷]$/.test(f.value)){f.value+=r;return}sel=r;f.value=G.job.cells[r]||'';draw()};
+function enter(){if(INP.includes(sel)){G.job.cells[sel]=$('fx').value;draw()}}
+$('ok').onclick=enter;$('fx').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')enter()};
+['=','+','-','*','/','(',')',':','SUM('].forEach(o=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>$('fx').value+=o;$('ops').append(b)});
+const shut=()=>{$('xl').style.display='none';busy=false;save();hud()};
+$('quit').onclick=shut;
+estimate=function(){if(!G.job||G.job.direct==null)G.job=newJob();const j=G.job;j.cells=j.cells||{};busy=true;sel='B5';$('fx').value=j.cells.B5||'';$('xt').textContent=`見積書_${j.who}.xlsx  (${j.t}cm舗装・単価は架空)`;$('xl').style.display='block';draw()};
+$('send').onclick=()=>{const j=G.job,a=val('B5'),b=val('D8'),c=val('D10');
+const no=m=>{spend(10);$('xt').textContent='所長の赤ペン: '+m};
+if(!(Math.abs(a-j.ton)<=.5))return no('B5 合材は 面積×厚さ×密度');
+if(!(Math.abs(b-j.direct)<=1000))return no('D8 は D5+D6+D7');
+if(!(c>0))return no('D10 に提出金額を入れる');
+spend(60);shut();G.job=null;let h,p;if(c<b*1.2){h='受注したが赤字';p='経費が出ない金額だった。';score('原',-12)}else if(c>j.budget){h='失注';p=`相手の予算(${yen(j.budget)}円)を超えた。`;score('原',-4)}else{h='受注';p='利益の出る金額で決まった。';score('原',10);score('信',4)}save();hud();show(`<h3>${h}</h3><p>${p}</p>`,[['閉じる']])};
+// ===== 屋根を外す・室内は見下ろし =====
+world();function unroof(){wG.children.filter(m=>Math.abs(m.position.x+24)<1&&m.position.y>5).forEach(m=>wG.remove(m))}
+const world0=world;world=function(){world0();unroof()};unroof();
+const inside=()=>mode==='walk'&&me.position.x>-36&&me.position.x<-12&&me.position.z<-12;
+const render0=R.render.bind(R);
+R.render=(s,c)=>{if(inside()){c.position.set(me.position.x,20,me.position.z+9);c.lookAt(me.position.x,0,me.position.z-1)}render0(s,c)};
+// ===== パソコンの造形 =====
+const scr=document.createElement('canvas');scr.width=256;scr.height=160;{const g=scr.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,256,160);g.fillStyle='#107c41';g.fillRect(0,0,256,24);g.strokeStyle='#bbb';for(let x=0;x<256;x+=48)g.strokeRect(x,24,48,136);for(let y=24;y<160;y+=17)g.strokeRect(0,y,256,17);g.fillStyle='#fff6cc';g.fillRect(146,93,46,15)}
+const scrM=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(scr)});
+for(const [x,z] of [[-32,-26],[-28,-26],[-32,-20],[-28,-20],[-15,-27]]){const q=new THREE.Mesh(new THREE.PlaneGeometry(.9,.6),scrM);q.position.set(x,1.57,z-.22);S.add(q);
+box(.12,.2,.1,0x444444,x,1.18,z-.3);box(.4,.04,.3,0x444444,x,1.12,z-.28);box(.9,.05,.32,0x2b2f33,x-.1,1.13,z+.25);for(let i=0;i<10;i++)for(let k=0;k<3;k++)box(.06,.03,.06,0xdddddd,x-.48+i*.084,1.17,z+.16+k*.09);box(.13,.06,.2,0xeeeeee,x+.55,1.13,z+.28);box(.3,.7,.6,0x1b1d20,x+1,.35,z-.2)}
+// ===== 質感 =====
+function noise(base,n,rx,ry){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,128,128);for(let i=0;i<n;i++){g.fillStyle=Math.random()<.5?'#0002':'#fff2';g.fillRect(Math.random()*128,Math.random()*128,2,2)}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+S.children.forEach(m=>{if(!m.isMesh||!m.geometry.parameters)return;const p=m.geometry.parameters,h=m.material.color.getHex();let t;if(h===0x4a4d50)t=noise('#4a4d50',900,p.width/4,p.depth/4);else if(h===0x7d9461)t=noise('#7d9461',700,30,30);else if(h===0xb9c0c4){t=noise('#b9c0c4',150,1,1);const g=t.image.getContext('2d');g.strokeStyle='#8a9296';g.strokeRect(0,0,128,128);t.repeat.set(12,9)}if(t){m.material.map=t;m.material.color.set(0xffffff);m.material.needsUpdate=true}});
+S.fog=new THREE.Fog(0xaed3ea,70,170);
+let lx=0,lz=0;(function walk(t){const p=me.position,mv=Math.hypot(p.x-lx,p.z-lz)>.01;lx=p.x;lz=p.z;const a=mv?Math.sin((t||0)/110)*.45:0;[0,2].forEach((i,k)=>{if(me.children[i])me.children[i].rotation.x=k?-a:a;if(me.children[i+5])me.children[i+5].rotation.x=k?a:-a});
+S.fog.color.copy(S.background||S.fog.color);$('mini').style.top=($('hud').offsetHeight+6)+'px';requestAnimationFrame(walk)})();
+</script>
+<script>
+// ===== 施工管理と手伝い =====
+RANKS.splice(0,RANKS.length,'新人','施工管理係','現場担当','主任','主任技術者','監理技術者','現場代理人','所長代理','工事課長','副所長','所長');
+// 工程: [名前, 測る物, 単位, 下限, 上限, 小数, 手伝い, 使う道具]
+const ST={
+kisei:['交通規制','看板から作業帯までの距離','m',50,100,0,'カラーコーンを並べる','カラーコーン'],
+sokuryo:['丁張り・測量','基準高との差','mm',-10,10,0,'スタッフを持つ','スタッフ'],
+sessaku:['路面切削','切削深さ(設計50mm)','mm',45,55,0,'切削くずを掃く','ほうき'],
+kussaku:['掘削・すき取り','掘削面の高さの差','mm',-30,30,0,'機械の届かない隅を掘る','スコップ'],
+rosho:['路床の締固め','締固め度','%',90,100,1,'端部を締める','プレート'],
+roban:['路盤の敷均し・転圧','締固め度','%',93,100,1,'砕石をならす','レーキ'],
+saisei:['路上路盤再生','添加材の散布量の誤差','%',-5,5,1,'散布できない際に添加材をまく','スコップ'],
+prime:['プライムコート','乳剤の散布量','L/㎡',1,2,1,'縁石に養生テープを貼る','養生テープ'],
+tack:['タックコート','乳剤の散布量','L/㎡',.3,.6,1,'構造物の際に乳剤を塗る','はけ'],
+shiki:['合材の敷均し','合材の温度','℃',110,170,0,'継目と端部を整える','レーキ'],
+ten:['転圧','初転圧の温度','℃',110,140,0,'ローラーの届かない際を締める','タンパ'],
+kaiho:['交通開放','路面温度','℃',15,50,0,'コーンを片付ける','カラーコーン'],
+milk:['セメントミルク浸透','浸透前の母体の温度','℃',10,50,0,'ミルクを行き渡らせる','ゴムレーキ'],
+con:['コンクリート打設','スランプ','cm',5,8,1,'表面をならす','トンボ'],
+yojo:['湿潤養生','養生マットの湿り具合','%',80,100,0,'養生マットに水をまく','散水ホース'],
+suna:['敷砂・ブロック敷き','目地の幅','mm',2,5,1,'ブロックを運んで並べる','ゴムハンマー'],
+meji:['目地砂と締固め','段差','mm',0,3,1,'目地に砂を掃き込む','ほうき'],
+ana:['穴の清掃と常温合材','周囲との段差','mm',0,5,0,'穴のごみと水を取る','スコップ'],
+hibi:['ひび割れ注入','注入前の含水の目安','%',0,5,1,'ひびのごみを吹き飛ばす','ブロワー'],
+color:['カラー塗布','塗布量','kg/㎡',.8,1.2,1,'境目をまっすぐ塗る','ローラーばけ'],
+dansa:['マンホール高さ調整','路面との段差','mm',-5,5,0,'ふたの周りをはつる','ブレーカー']};
+const KJ=[['切削オーバーレイ','kisei sessaku tack shiki ten kaiho'],['打換え工事','kisei kussaku roban prime shiki ten kaiho'],['道路の新設舗装','sokuryo rosho roban prime shiki tack shiki ten'],['排水性舗装','kisei sessaku tack shiki ten kaiho'],['半たわみ性舗装(交差点)','kisei sessaku tack shiki ten milk kaiho'],['コンクリート舗装','sokuryo rosho roban con yojo'],['インターロッキング舗装','sokuryo rosho roban suna meji'],['歩道の透水性舗装','kisei kussaku roban shiki ten'],['ポットホール補修','kisei ana kaiho'],['ひび割れ補修','kisei hibi kaiho'],['路上路盤再生','kisei saisei roban prime shiki ten kaiho'],['駐車場舗装','sokuryo kussaku roban prime shiki ten'],['通学路カラー舗装','kisei color kaiho'],['橋面舗装','kisei sessaku tack shiki ten kaiho'],['マンホール段差修正','kisei dansa shiki ten kaiho'],['工場構内の打換え','kussaku rosho roban prime shiki ten'],['グラウンド整備','sokuryo kussaku rosho roban'],['夜間の国道補修','kisei sessaku tack shiki ten kaiho']].map(a=>[a[0],a[1].split(' ')]);
+const TOOLS=[...new Set(Object.values(ST).map(s=>s[7]))];
+function job(){if(!G.kj)G.kj={i:Math.floor(Math.random()*KJ.length),s:0,ng:0};if(G.hp==null){G.hp=100;G.sch=60;G.bomb=[];G.used=[]}return G.kj}
+const curA=cur;cur=function(){const q=curA();if(!q)return q;if(q.game==='roll'||q.game==='aim')return q;return{at:'site',n:G.kj?KJ[G.kj.i][0]:'工事'}};
+$('act').onclick=()=>{const q=cur();q.game?start():work()};
+// アスファルトフィニッシャ
+
+
+</script>
+<script>
+after=function(){show('<h3>退勤</h3><p>お疲れさまでした。</p>',[['翌日へ',brief]])};
+</script>
+<script>
+// 朝の選択式イベントを止める
+{const b0=brief;brief=function(){G.stDay=G.day;G.polDay=G.day;b0()}}
+</script>
+<script>
+// ===== 生きた現場・天気・音・工事台帳 =====
+{const rnd=Math.random;
+// 現場の路面(工程が進むと変わる)
+const lane=[];for(let i=0;i<8;i++)lane.push(box(9,.06,4.6,0x2b2b2b,RX,.16,RZ-7+i*4.7));
+// ダンプ
+const dump=new THREE.Group();box(2.4,1.6,2.2,0x2457a7,0,1.6,-2.4,dump);box(2.8,1.4,3.6,0x8d9499,0,1.7,.8,dump);box(2.4,.5,3.2,0x17191c,0,2.5,.8,dump);for(const x of[-1.3,1.3])for(const z of[-2.4,.2,1.8])cyl(.6,.5,0x111111,x,.6,z,dump).rotation.z=1.5708;S.add(dump);
+// 湯気と雨
+const pts=(n,c,size,f)=>{const g=new THREE.BufferGeometry(),a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set(f(),i*3);g.setAttribute('position',new THREE.BufferAttribute(a,3));const p=new THREE.Points(g,new THREE.PointsMaterial({color:c,size,transparent:true,opacity:.6}));p.frustumCulled=false;S.add(p);return p};
+const steam=pts(90,0xffffff,.5,()=>[RX-4+rnd()*8,rnd()*3,RZ-6+rnd()*24]);
+const rain=pts(500,0x9fc4e8,.18,()=>[rnd()*60-30,rnd()*24,rnd()*60-30]);
+const weather=()=>{const h=Math.sin(G.day*91.7)*1000;return h-Math.floor(h)<.22?'雨':'晴れ'};
+const wx=document.createElement('div');$('hud').append(wx);
+const HOT=['shiki','ten','milk'];
+(function live(t){t=t||0;const k=G.kj,steps=k&&KJ[k.i][1],prog=k?k.s/steps.length:0,key=k?steps[k.s]:'';
+lane.forEach((m,i)=>m.material.color.setHex(i<prog*8?0x151515:key==='kussaku'||key==='roban'||key==='rosho'?0x8a6a45:key==='sessaku'?0x777777:0x4a4d50));
+dump.visible=false;
+steam.visible=HOT.includes(key)&&G.name;const s=steam.geometry.attributes.position;for(let i=0;i<s.count;i++){let y=s.getY(i)+.02;if(y>3)y=0;s.setY(i,y)}s.needsUpdate=true;
+const wet=weather()==='雨';rain.visible=wet&&!(me.position.x>-36&&me.position.x<-12&&me.position.z<-12);rain.position.set(me.position.x,0,me.position.z);const r=rain.geometry.attributes.position;for(let i=0;i<r.count;i++){let y=r.getY(i)-.6;if(y<0)y=24;r.setY(i,y)}r.needsUpdate=true;
+crew.forEach((c,i)=>{if(i===2||i===3){c.position.x=RX+(i===2?-3:3)+Math.sin(t/900+i)*1.5;c.position.z=RZ+2+Math.cos(t/1300+i)*5;c.rotation.y=Math.sin(t/900+i);c.rotation.x=Math.max(0,Math.sin(t/250+i))*.18}});
+wx.textContent=G.name?`天気: ${weather()}${wet?'(舗装は品質に注意)':''}${k?`  現場: ${KJ[k.i][0]} ${k.s}/${steps.length}`:''}`:'';wx.style.fontSize='11px';
+requestAnimationFrame(live)})();
+}
+</script>
+<style>#toast{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);width:min(440px,90vw);background:#1c2226;color:#fff;border-left:6px solid #f2b705;padding:6px 12px;z-index:20;pointer-events:none;display:none}#toast h3,#toast p{margin:2px 0;font-size:14px}
+#go{position:fixed;left:50%;transform:translateX(-50%);top:45%;width:auto;background:#f2b705;color:#111;font-weight:700;border:0;display:none}</style>
+<div id="toast"></div>
+<script>
+// ===== テンポ改善と現場アクション =====
+let tid;const toast=h=>{$('toast').innerHTML=h;$('toast').style.display='block';clearTimeout(tid);tid=setTimeout(()=>$('toast').style.display='none',2600)};
+{const sh=show;show=function(h,b){if(/^<h3>(出来形|退勤<|\d+日目の朝)/.test(h)&&b.length){toast(h);$('modal').style.display='none';busy=false;b[0][1]&&b[0][1]();return}sh(h,b)}}
+</script>
+<style>#modal input[type=range]{touch-action:none;padding:0;margin:2px 0 10px}#modal table{width:100%;border-collapse:collapse;font-size:13px}#modal td{border:1px solid #888;padding:3px 6px}</style>
+<script>
+// ===== 施工シミュレーション =====
+// C=操作 [名前,最小,最大,刻み,初期値,単位]  M=測定 [名前,値,下限,上限,単位,小数]
+{const weather=()=>{const h=Math.sin(G.day*91.7)*1000;return h-Math.floor(h)<.22?'雨':'晴れ'};
+const roller=(name,lo)=>[[['ローラー通過回数',1,12,1,3,'回'],['転圧時の一層厚',5,30,1,20,'cm']],(v,h)=>[[name,88+11*(1-Math.exp(-v[0]/3))-Math.max(0,v[1]-15)*.5+h[0]*1.5,lo,100,'%',1]]];
+const spray=(lo,hi)=>[[['ポンプ吐出量',20,400,5,100,'L/分'],['散布車の速度',10,100,5,40,'m/分'],['散布幅',2,4,.5,3,'m']],(v,h)=>[['散布量 = 吐出量÷(速度×幅)',v[0]/(v[1]*v[2])*(1+h[0]*.06),lo,hi,'L/㎡',2]]];
+const SIM={
+kisei:[[['テーパー長',10,80,5,20,'m'],['コーン間隔',1,10,1,6,'m'],['交通誘導員',0,4,1,1,'人']],v=>[['テーパー長',v[0],40,80,'m',0],['コーン間隔',v[1],1,4,'m',0],['誘導員',v[2],2,4,'人',0]]],
+sokuryo:[[['レベルの読み補正',-30,30,1,0,'mm']],(v,h)=>[['基準高との差',h[0]*25+v[0],-10,10,'mm',0]]],
+sessaku:[[['切削深さの設定',30,70,1,50,'mm'],['走行速度',3,20,1,10,'m/分']],(v,h)=>[['実測の切削深さ',v[0]+h[0]*7-Math.max(0,v[1]-10)*.6,45,55,'mm',0]]],
+kussaku:[[['バケット刃先の設定',-80,80,5,0,'mm']],(v,h)=>[['掘削面の高さの差',v[0]+h[0]*60,-30,30,'mm',0]]],
+rosho:roller('締固め度',90),roban:roller('締固め度',93),
+saisei:[[['添加材の設定量',5,15,.5,10,'kg/㎡']],(v,h)=>[['配合量との誤差(配合10kg/㎡)',(v[0]*(1+h[0]*.12)-10)*10,-5,5,'%',1]]],
+prime:spray(1,2),tack:spray(.3,.6),
+shiki:[[['敷均し厚の設定',40,90,1,50,'mm'],['工場の出荷温度',140,185,1,155,'℃'],['運搬時間',15,120,5,60,'分']],(v,h,w)=>[['仕上がり厚(設計50mm)',v[0]/(1.25+h[0]*.05),47,55,'mm',1],['敷均し時の温度',v[1]-v[2]*(w?.55:.35)-h[1]*5,110,170,'℃',0]]],
+ten:[[['初転圧の開始温度',80,160,5,110,'℃'],['ローラー通過回数',1,12,1,4,'回']],(v,h)=>[['締固め度',88+11*(1-Math.exp(-v[1]/3))-Math.max(0,120-v[0])*.15-Math.max(0,v[0]-150)*.1+h[0],94,100,'%',1],['初転圧温度',v[0],110,140,'℃',0]]],
+kaiho:[[['放置時間',0,240,10,30,'分']],(v,h,w)=>[['路面温度',(w?8:25)+95*Math.exp(-v[0]/(70+h[0]*15)),0,50,'℃',0]]],
+milk:[[['母体舗装の放置時間',0,240,10,30,'分']],(v,h)=>[['浸透前の母体温度',20+110*Math.exp(-v[0]/(80+h[0]*15)),0,50,'℃',0]]],
+con:[[['出荷時のスランプ',5,15,.5,8,'cm'],['運搬時間',10,90,5,40,'分']],(v,h)=>[['現着スランプ',v[0]-v[1]*(.05+h[0]*.015),5,8,'cm',1]]],
+yojo:[[['散水回数',0,6,1,1,'回/日'],['養生日数',1,14,1,3,'日']],(v,h)=>[['マットの湿潤状態',Math.min(100,45+v[0]*20+h[0]*8),80,100,'%',0],['養生日数',v[1],7,14,'日',0]]],
+suna:[[['目地キープの寸法',0,8,.5,1,'mm']],(v,h)=>[['目地幅',v[0]+h[0],2,5,'mm',1]]],
+meji:[[['コンパクタ通過回数',0,6,1,1,'回']],(v,h)=>[['ブロック間の段差',Math.max(0,8-v[0]*2+h[0]*2),0,3,'mm',1]]],
+ana:[[['常温合材の余盛',0,30,1,0,'mm'],['突き固め回数',0,10,1,2,'回']],(v,h)=>[['周囲との段差',v[0]-Math.min(v[1],6)*(2+h[0]*.3),0,5,'mm',1]]],
+hibi:[[['清掃後の乾燥時間',0,60,5,0,'分']],(v,h,w)=>[['ひび内の含水',Math.max(0,(w?30:18)+h[0]*5-v[0]*.5),0,5,'%',1]]],
+color:[[['使用する材料',20,200,5,60,'kg']],(v,h)=>[['塗布量(面積100㎡)',v[0]/100*(1+h[0]*.05),.8,1.2,'kg/㎡',2]]],
+dansa:[[['調整リングの増減',-40,40,1,0,'mm']],(v,h)=>[['路面との段差',h[0]*30+v[0],-5,5,'mm',0]]]};
+function sim(){const k=job();clock();const [name,steps]=KJ[k.i],key=steps[k.s],[C,M]=SIM[key];
+if(!k.cur||k.cur.key!==key)k.cur={key,h:[Math.random()*2-1,Math.random()*2-1],v:C.map(c=>c[4]),n:0};
+const q=k.cur;if(!q.c){q.c=[['朝から路盤が湿っている',-.3],['通学の時間帯で作業が区切られる',0],['図面にない水道管の表示がある',.2],['昨日の雨で端部がゆるい',-.4],['合材工場が混んでいる',-.2],['日差しが強く路面が熱い',.3],['風が強く冷めやすい',-.3],['道幅が狭く機械の切り返しが必要',0],['住民の車の出入りがある',0],['監督員の立会い予定がある',0]][Math.random()*10|0];q.h=q.h.map(v=>Math.max(-1,Math.min(1,v+q.c[1])))}
+const wet=weather()==='雨',cold=winter();
+const head=`<h3>${name}</h3><p>工程 ${k.s+1}/${steps.length}: ${ST[key][0]}</p><p><b>今日の条件:</b> ${q.c[0]}</p><p>天気 ${wet?'雨':'晴れ'}${cold?'・低温':''}</p>`;
+q.x=q.x||{tell:'短く指示する',man:6,photo:false,roll:'マカダムローラ',sheet:false,water:false,check:'3点'};
+const roll=['rosho','roban','ten'].includes(key),hot=key==='shiki';
+const sl=(id,l,o)=>`<label>${l}<select id="x_${id}">${o.map(v=>`<option ${String(q.x[id])===String(v)?'selected':''}>${v}</option>`).join('')}</select></label>`;
+const ck=(id,l)=>`<label class="ck"><input type="checkbox" id="x_${id}" style="width:auto" ${q.x[id]?'checked':''}> ${l}</label>`;
+const extra=()=>sl('tell','職人さんへの指示',['丁寧に説明する','短く指示する','急いでと伝える'])+sl('man','作業員の人数',[4,6,8,10])+sl('check','測定する点数',['1点','3点','5点'])+(roll?sl('roll','使うローラー',['マカダムローラ','タイヤローラ','振動ローラ(小型)']):'')+(hot?ck('sheet','ダンプに保温シートを二重掛けする'):'')+(roll?ck('water','ローラーに付着防止の散水をする'):'')+ck('photo','黒板を入れて施工写真を撮る');
+const adj=m=>{let v=m[1];if(roll&&m[0].includes('締固め')){if(q.x.roll==='振動ローラ(小型)')v-=3;if(q.x.roll==='タイヤローラ'&&key==='ten')v+=.8;if(!q.x.water&&key==='ten')v-=1}if(hot&&q.x.sheet&&m[0].includes('温度'))v+=8;return v};
+const measure=()=>M(q.v,q.h,cold).map(m=>[m[0],adj(m),...m.slice(2)]).map(m=>({n:m[0],v:+m[1].toFixed(m[5]),lo:m[2],hi:m[3],u:m[4]}));
+const table=r=>`<table><tr><td>測定項目</td><td>実測</td><td>管理値</td><td>判定</td></tr>${r.map(x=>`<tr><td>${x.n}</td><td>${x.v}${x.u}</td><td>${x.lo}〜${x.hi}</td><td>${x.v>=x.lo&&x.v<=x.hi?'○':'×'}</td></tr>`).join('')}</table>`;
+const read=()=>{q.v=C.map((c,i)=>+$('c'+i).value);for(const id in q.x){const e=$('x_'+id);if(e)q.x[id]=e.type==='checkbox'?e.checked:e.value}};
+function form(res){const html=head+C.map((c,i)=>`<label>${c[0]}: <b id="o${i}">${q.v[i]}</b>${c[5]}<input type="range" id="c${i}" min="${c[1]}" max="${c[2]}" step="${c[3]}" value="${q.v[i]}" oninput="document.getElementById('o${i}').textContent=this.value"></label>`).join('')+(res?table(res):'<p><small>条件を決めて施工する。最初の測定で外れても調整できる。</small></p>')+extra()+'<small>管理値と計算式は学習用の目安</small>';
+const btn=[[[2,4].includes(k.i)?'試験施工して測定(30分)':'今の状態を測定(任意)',()=>{read();q.n++;spend({'1点':20,'3点':30,'5点':50}[q.x.check]);save();form(measure())}],['この条件で本施工',()=>{read();build()}]];
+if(wet&&['prime','tack','shiki','color','hibi'].includes(key))btn.push(['雨のため本日は中止する',()=>{G.sch=cl((G.sch??60)-8);toast('<p>中止して関係者に連絡。工程が遅れた。</p>');next()}]);
+if(['rosho','roban','ten'].includes(key))btn.unshift(['自分でローラーを運転する',()=>{read();const i=key==='ten'?1:0;window.drive(q.v[i],(n,cover)=>{q.v[i]=cover<.8?Math.max(1,n-2):n;score('品',cover>=.95?3:-1);save();toast(`<p>走行した範囲${Math.round(cover*100)}%、平均${n}回を施工条件に反映した。</p>`);form(measure())})}]);
+btn.push(['いったん閉じる']);show(html,btn)}
+function build(){const team=AI.act(q.x.tell,wet,cold),h0=q.h;q.h=h0.map(v=>v+team.noise*(Math.random()*2-1)*.5);const r=measure();q.h=h0;const ok=r.every(x=>x.v>=x.lo&&x.v<=x.hi)&&!(wet&&['prime','tack','color','hibi'].includes(key));spend(Math.round(540/q.x.man)+team.mins);AI.learn(team,ok);if(q.x.man>6)score('原',-1);if(!q.x.photo)score('信',-3);
+G.daicho=[[G.day,name,ST[key][0],r.map(x=>`${x.n} ${x.v}${x.u}`).join(' / ')+` / 測定${q.x.check} / 写真${q.x.photo?'あり':'なし'}`,ok],...(G.daicho||[])].slice(0,60);
+const go=()=>{k.cur=null;k.s++;if(k.s>=steps.length){G.log=[[G.day,name,k.ng],...(G.log||[])].slice(0,50);G.kj=null}save();hud();next()};
+if(ok){score('品',3)}else{score('品',-4)}
+show(`${head}${team.text}<p>出来形の測定結果${wet&&['prime','tack','color','hibi'].includes(key)?'(雨天施工のため不合格)':''}</p>${table(r)}`,ok?[['出来形を記録して次へ',go]]:[[q.first?'手直しする(費用と時間がかかる)':'条件を調整する(施工初期)',()=>{if(q.first){k.ng++;score('原',-6);spend(60)}else{q.first=1;spend(10)}form(r)}],['不合格のまま記録する',()=>{k.ng++;score('信',-6);go()}]])}
+form(q.n?measure():null)}
+work=sim;
+cur=function(){if(!G.name||!G.plan)return null;return{at:'site',n:G.kj?KJ[G.kj.i][0]:'工事'}};
+$('act').onclick=()=>work();
+const led=()=>show('<h3>出来形管理表</h3>'+((G.daicho||[]).map(d=>`<p>${d[4]?'○':'×'} ${d[0]}日目 ${d[1]}・${d[2]}<br><small>${d[3]}</small></p>`).join('')||'<p>記録はまだありません。</p>'),[['戻る',pc]]);
+pc=function(){clock();show(`<h3>営業所のパソコン</h3><p>時刻 ${hm(G.min)}</p>`,[['見積書を作る',estimate],['出来形管理表を見る',led],['閉じる']])};$('pc').onclick=pc;
+window.SIM=SIM}
+</script>
+<style>#modal select{font:inherit;width:100%;padding:8px;margin:2px 0 8px;touch-action:auto}#modal textarea{font:inherit;width:100%;box-sizing:border-box;user-select:text;-webkit-user-select:text;touch-action:auto}#modal label.ck{display:block;margin:4px 0}</style>
+<script>
+// ===== 施工管理の書類仕事 =====
+{const prj=k=>k.p||(k.p={len:50+10*Math.floor(Math.random()*26),w:[3,3.5,4,6,7][Math.random()*5|0],t:[4,5][Math.random()*2|0],doc:{}});
+const MACH=['路面切削機','路面清掃車','コンクリートカッタ','バックホウ','ブルドーザ','モーターグレーダ','ロードスタビライザ','ディストリビュータ','アスファルトフィニッシャ','マカダムローラ','タイヤローラ','振動ローラ','ハンドガイドローラ','振動コンパクタ','ダンプトラック','散水車','グラウトミキサ車','コンクリートミキサ車','シール材注入機','ラインマーカー車','高所作業車','クレーン車'];
+const NEED_M={sessaku:['路面切削機','路面清掃車','ダンプトラック'],kussaku:['コンクリートカッタ','バックホウ','ダンプトラック'],rosho:['バックホウ','振動ローラ'],roban:['モーターグレーダ','マカダムローラ','タイヤローラ','ダンプトラック'],saisei:['ロードスタビライザ','モーターグレーダ','タイヤローラ','マカダムローラ'],prime:['ディストリビュータ'],tack:['ディストリビュータ'],shiki:['アスファルトフィニッシャ','ダンプトラック'],ten:['マカダムローラ','タイヤローラ'],milk:['グラウトミキサ車'],con:['コンクリートミキサ車'],meji:['振動コンパクタ'],ana:['ダンプトラック','振動コンパクタ'],hibi:['シール材注入機']};
+// 現場ごとの例外(歩道・小規模は小型の機械)
+window.machines=k=>{const[n,st]=KJ[k.i];const J={'歩道の透水性舗装':['コンクリートカッタ','バックホウ','ダンプトラック','ハンドガイドローラ','振動コンパクタ'],'マンホール段差修正':['コンクリートカッタ','ダンプトラック','振動コンパクタ']}[n];return J||[...new Set(st.flatMap(x=>NEED_M[x]||[]))].filter(m=>m!=='コンクリートカッタ'||!st.includes('sokuryo'))};
+const num=(id,l)=>[id,l,'num'],txt=(id,l)=>[id,l,'text'],sel=(id,l,o)=>[id,l,'sel',o];
+const near=(a,b,r)=>Math.abs(Number(a)-b)<=r;
+// 書類: [名前, 所要分, 項目, 不備を返す関数]
+const DOC={
+kyoka:['道路使用許可申請書',60,[txt('place','工事場所'),sel('hour','作業時間帯',['昼間 9:00〜17:00','夜間 21:00〜翌6:00']),sel('kisei','規制方法',['規制なし','片側交互通行','車線規制','全面通行止め']),num('len','施工延長(m)'),sel('zu','添付図面',['なし','位置図のみ','位置図と交通規制図'])],(v,p)=>[!v.place&&'工事場所が未記入',v.kisei==='規制なし'&&'規制方法を指定する',!near(v.len,p.len,0)&&'延長が設計と合わない',v.zu!=='位置図と交通規制図'&&'図面が足りない']],
+tehai:['重機・人員の手配書',45,[['m','使う機械','checks',MACH],num('man','作業員の人数'),num('guard','交通誘導員の人数')],(v,p,k)=>{const need=window.machines(k),lack=need.filter(m=>!v.m.includes(m)),extra=v.m.filter(m=>!need.includes(m)&&!['散水車','振動コンパクタ','ダンプトラック'].includes(m));return[lack.length&&`手配漏れ: ${lack.join('、')}`,extra.length>0&&`この工事に不要な機械がある: ${extra.join('、')}`,!(v.man>=3&&v.man<=15)&&'作業員は3〜15人',!(v.guard>=2)&&'誘導員は2人以上']}],
+gozai:['アスファルト合材の注文書',30,[sel('kind','合材の種類',['密粒度(13)','粗粒度(20)','ポーラス(13)','再生密粒度(13)']),num('ton','注文数量(t) ロス5%込み'),num('cars','10t車(最大積載量9.2t)の延べ台数'),sel('first','初車の現場着',['作業開始の2時間前','作業開始に合わせる','午後に一括'])],(v,p,k)=>{const ton=p.len*p.w*p.t/100*2.35*1.05,po=KJ[k.i][0].includes('排水');return[po&&v.kind!=='ポーラス(13)'&&'排水性舗装はポーラス混合物',!po&&v.kind==='ポーラス(13)'&&'この工事にポーラスは使わない',!near(v.ton,ton,1)&&'数量 = 延長×幅×厚さ×2.35×1.05',!near(v.cars,Math.ceil(ton/9.2),0)&&'台数は数量÷最大積載量9.2tの切り上げ(過積載は禁止)',v.first!=='作業開始に合わせる'&&'合材が冷える、または待ちが出る']}],
+aisatsu:['近隣へのお知らせ',40,[txt('date','工事の日'),txt('time','作業時間'),txt('tel','連絡先(担当・電話)'),['body','本文(お願い・迷惑をかける内容)','area'],sel('how','配り方',['ポストに入れるだけ','訪問して手渡し、不在は投函','掲示板に1枚貼る'])],v=>[(!v.date||!v.time||!v.tel)&&'日付・時間・連絡先は必須',window.kw(v.body,'本文'),v.how==='掲示板に1枚貼る'&&'沿道の人に届かない']],
+ky:['KY活動表',15,[['h','今日の危険(誰が・何で・どうなる)','area'],['c','対策(具体的な行動)','area'],num('n','参加人数'),sel('ill','体調確認',['していない','全員に声をかけて確認'])],v=>[window.kw(v.h,'危険'),window.kw(v.c,'対策'),!(v.n>0)&&'参加人数が未記入',v.ill!=='全員に声をかけて確認'&&'体調確認が必要']],
+nippo:['作業日報',30,[num('man','出面(人)'),txt('work','今日の作業内容'),num('qty','施工数量(㎡)'),['memo','特記事項・明日の段取り','area']],v=>[!(v.man>0)&&'出面が未記入',!v.work&&'作業内容が未記入',!(v.qty>=0)&&'数量が未記入']],
+genka:['原価管理表',45,[num('zai','材料費(円)'),num('rou','労務費(円) 1人22,000円'),num('man','作業員(人)'),num('kei','機械経費(円)'),num('sum','合計(円)')],(v,p)=>{const ton=p.len*p.w*p.t/100*2.35*1.05;return[!near(v.zai,ton*12000,3000)&&'材料費 = 合材t×12,000円',!near(v.rou,v.man*22000,0)&&'労務費 = 人数×22,000円',!near(v.sum,+v.zai + +v.rou + +v.kei,1)&&'合計が合わない']}]};
+const long=(v,l)=>window.kw(v,l);
+Object.assign(DOC,{
+keikaku:['施工計画書',90,[['a','工事の概要と手順','area'],['b','品質の管理方法(何を・どう測るか)','area'],['c','安全対策','area']],v=>[long(v.a,'手順',30),long(v.b,'品質管理'),long(v.c,'安全対策')]],
+yosan:['実行予算書',60,[num('g','合材費(円) t×12,000'),num('r','労務費(円)'),num('k','機械費(円)'),num('s','合計(円)')],(v,p)=>[!near(v.g,p.len*p.w*p.t/100*2.35*12000,3000)&&'合材費が違う(ロスなし)',!near(v.s,+v.g + +v.r + +v.k,1)&&'合計が合わない']],
+hacchu:['協力会社への発注書',30,[txt('to','発注先'),txt('what','工種と数量'),num('yen','金額(円)'),txt('day','工期')],v=>[!v.to&&'発注先が未記入',!/\d/.test(v.what||'')&&'数量を数字で書く',!(v.yen>0)&&'金額が未記入',!v.day&&'工期が未記入']],
+meibo:['作業員名簿(安全書類)',30,[txt('n','氏名'),txt('q','持っている資格'),txt('tel','緊急連絡先'),sel('h','健康診断',['未確認','受診を確認'])],v=>[(!v.n||!v.q||!v.tel)&&'未記入がある',v.h!=='受診を確認'&&'健康診断の確認が必要']],
+kansei:['完成届',40,[num('len','完成延長(m)'),sel('ph','工事写真',['未整理','整理して添付']),sel('dk','出来形管理表',['添付しない','添付する'])],(v,p)=>[!near(v.len,p.len,0)&&'延長が設計と合わない',v.ph!=='整理して添付'&&'写真が必要',v.dk!=='添付する'&&'出来形管理表が必要']],
+kyuka:['休暇届',10,[txt('d','希望日'),txt('why','引き継ぎの内容')],v=>[!v.d&&'希望日が未記入',long(v.why,'引き継ぎ',10)]]});
+const need=k=>['kyoka','tehai',...(KJ[k.i][1].includes('shiki')?['gozai']:[]),'aisatsu'];
+const lack=()=>{const k=job(),p=prj(k);return k.s===0?need(k).filter(d=>!p.doc[d]):[]};
+function form(id,msg){const k=job(),p=prj(k),[title,min,F,check]=DOC[id],old=(G.draft||{})[id]||{};
+const field=([f,l,t,o])=>t==='checks'?`<p>${l}</p>${o.map(x=>`<label class="ck"><input type="checkbox" style="width:auto" name="${f}" value="${x}" ${(old[f]||[]).includes(x)?'checked':''}> ${x}</label>`).join('')}`:`<label>${l}${t==='sel'?`<select id="f_${f}">${o.map(x=>`<option ${old[f]===x?'selected':''}>${x}</option>`).join('')}</select>`:t==='area'?`<textarea id="f_${f}" rows="3">${esc(old[f]||'')}</textarea>`:`<input id="f_${f}" ${t==='num'?'inputmode="decimal"':''} value="${esc(old[f]||'')}">`}</label>`;
+const read=()=>{const v={};F.forEach(([f,,t])=>{v[f]=t==='checks'?[...document.querySelectorAll(`[name=${f}]:checked`)].map(e=>e.value):$('f_'+f).value;if(t==='num')v[f]=v[f]===''?'':Number(String(v[f]).normalize('NFKC').replace(/,/g,''))});G.draft={...G.draft,[id]:v};save();return v};
+show(`<h3>${title}</h3><p><small>${KJ[k.i][0]}: 延長${p.len}m、幅${p.w}m、厚さ${p.t}cm</small></p>${msg?`<p><b>差し戻し:</b><br>${msg}</p>`:''}${F.map(field).join('')}`,[['提出する',()=>{const e=check(read(),p,k).filter(Boolean);spend(e.length?15:min);if(e.length)return form(id,e.join('<br>'));p.doc[id]=1;if(id==='ky')G.kyDay=G.day;if(id==='nippo'){score('信',2)}delete G.draft[id];save();hud();toast(`<p>${title}を提出した。</p>`);desk()}],['下書き保存して閉じる',read]])}
+function desk(){const k=job(),p=prj(k),l=lack();clock();
+show(`<h3>営業所のパソコン</h3><p>${hm(G.min)}　${KJ[k.i][0]}</p><p><small>${l.length?'着工前に必要: '+l.map(d=>DOC[d][0]).join('、'):'着工書類は揃っている。'}</small></p>`,[...Object.keys(DOC).map(d=>[`${p.doc[d]&&!['ky','nippo'].includes(d)?'済 ':l.includes(d)?'【必要】':''}${DOC[d][0]}`,()=>form(d)]),['見積書を作る',estimate],['出来形管理表を見る',()=>{show('<h3>出来形管理表</h3>'+((G.daicho||[]).map(d=>`<p>${d[4]?'○':'×'} ${d[0]}日目 ${d[1]}・${d[2]}<br><small>${d[3]}</small></p>`).join('')||'<p>記録なし</p>'),[['戻る',desk]])}],['閉じる']])}
+pc=desk;$('pc').onclick=desk;
+const c0=cur;cur=function(){const q=c0();if(q&&lack().length)return{at:'office',n:'着工書類の作成'};return q};
+const w0=work;work=function(){if(lack().length)return desk();
+if(G.kyDay!==G.day)return show('<h3>朝礼・KY活動</h3><p>今日はまだKY活動をしていない。</p>',[['KY活動表を書く',()=>form('ky')],['後にする']]);w0()};
+$('act').onclick=()=>work()}
+</script>
+<script>
+// ===== 会議と昇進 =====
+{NEED.fill(8);
+const rain=d=>{const h=Math.sin(d*91.7)*1000;return h-Math.floor(h)<.22};
+const step=()=>{const k=job(),st=KJ[k.i][1];return{k,pct:Math.round(k.s/st.length*100),next:ST[st[k.s]][0]}};
+const ng=n=>(G.daicho||[]).filter(d=>d[0]>G.day-n&&!d[4]).length;
+const near=(a,b,r)=>a!==''&&Math.abs(Number(String(a).normalize('NFKC'))-b)<=r;
+const area=(id,l)=>`<label>${l}<textarea id="${id}" rows="2"></textarea></label>`,inp=(id,l)=>`<label>${l}<input id="${id}" inputmode="decimal"></label>`,pick_=(id,l,o)=>`<label>${l}<select id="${id}">${o.map(x=>`<option>${x}</option>`).join('')}</select></label>`;
+const MT={
+kotei:{t:'週の工程会議',due:()=>G.day%5===0,html:()=>`<p><small>資料: ${KJ[step().k.i][0]} ${KJ[step().k.i][1].length}工程中 ${step().k.s}工程完了</small></p>`+inp('m1','進捗率(%)')+inp('m2','直近5日の出来形不合格(件)※管理表で確認')+pick_('m3','次の工程',Object.values(ST).map(s=>s[0]))+area('m4','課題と、ほしい応援'),
+check:v=>[!near(v.m1,step().pct,5)&&'進捗率が合わない',!near(v.m2,ng(5),0)&&'不合格件数が管理表と合わない',v.m3!==step().next&&'次の工程が違う',!v.m4&&'課題が未記入']},
+anzen:{t:'安全衛生協議会',due:()=>G.day%10===3,html:()=>`<p><small>今月の残業: ${(G.ot/60||0).toFixed(1)}h</small></p>`+inp('m1','今月の残業時間(h)')+area('m2','ヒヤリハット(いつ・どこで・何が)')+area('m3','原因')+area('m4','再発防止策'),
+check:v=>[!near(v.m1,(G.ot||0)/60,1)&&'残業時間が合わない',window.kw(v.m2,'ヒヤリハット'),!v.m3&&'原因が未記入',window.kw(v.m4,'対策')]},
+hattyu:{t:'発注者との定例打合せ',due:()=>G.day%7===4,html:()=>`<p><small>直近7日の天気: ${[6,5,4,3,2,1,0].map(i=>rain(G.day-i)?'雨':'晴').join(' ')}</small></p>`+inp('m1','進捗率(%)')+inp('m2','雨の日数')+pick_('m3','工期の扱い',['予定どおり','工期延長を協議したい'])+area('m4','説明内容'),
+check:v=>{const r=[0,1,2,3,4,5,6].filter(i=>rain(G.day-i)).length;return[!near(v.m1,step().pct,5)&&'進捗率が合わない',!near(v.m2,r,0)&&'雨の日数が違う',(r>=2)!==(v.m3==='工期延長を協議したい')&&'雨が2日以上なら延長を協議、それ未満は予定どおり',!v.m4&&'説明が未記入']}}};
+MT.shiten={t:'月例の支店会議',due:()=>G.day%20===4,html:()=>{const d=G.daicho||[];G.q=Math.floor(Math.random()*4);return `<p>支店長と各営業所の所長が並ぶ。<br><small>手元資料: 完了工事${(G.log||[]).length}件 / 出来形 ${d.filter(x=>x[4]).length}件合格(全${d.length}件) / 今月の残業 ${((G.ot||0)/60).toFixed(1)}h${G.promise!=null?` / 前回約束した合格率 ${G.promise}%`:''}</small></p>`+inp('m1','出来形の合格率(%・整数。記録なしは0)')+inp('m2','来月の合格率の目標(%)')+area('m3',['支店長「利益が薄い。原価をどう下げる?」','支店長「事故ゼロをどう続ける?」','支店長「残業をどう減らす?」','支店長「若手をどう育てる?」'][G.q])+area('m4','所に持ち帰る行動')},
+check:v=>{const d=G.daicho||[],r=d.length?Math.round(d.filter(x=>x[4]).length/d.length*100):0,w=[/材料|合材|段取|手戻|運搬|機械|外注/,/KY|確認|誘導|合図|立入|点検|周知/,/段取|分担|工程|早|書類|まとめ/,/同行|教|任|説明|面談|資格/][G.q||0],e=[!near(v.m1,r,1)&&'合格率が資料と違う',G.promise!=null&&r<G.promise&&'前回の目標に届いていない',!w.test(v.m3||'')&&'回答が具体的でない',!v.m4&&'行動が未記入'];spend(160);G.promise=Math.min(100,+String(v.m2).normalize('NFKC')||0);return e}};
+const due=()=>G.name&&G.day>1&&Object.keys(MT).find(k=>MT[k].due()&&(G.met||{})[k]!==G.day);
+function meet(id){const m=MT[id];show(`<h3>${m.t}</h3>${m.html()}`,[['発言・報告する',()=>{const v={};for(const i of[1,2,3,4]){const e=$('m'+i);if(e)v['m'+i]=e.value}
+const e=m.check(v).filter(Boolean);spend(e.length?20:60);G.met={...G.met,[id]:G.day};
+score('信',e.length?-2*e.length:5);if(id==='anzen'&&!e.length)score('安',5);if(id==='hattyu'&&!e.length&&v.m3!=='予定どおり')G.sch=cl((G.sch??60)+15);
+G.mins=[[G.day,m.t,e.length?'指摘: '+e.join('、'):'承認',v.m4||''],...(G.mins||[])].slice(0,30);save();hud();
+show(`<h3>${m.t} 終了</h3><p>${e.length?`${chief().n}「資料を確認してから来て」<br>${e.join('<br>')}`:`${chief().n}「分かった。その方向で進めよう」`}</p>`,[['議事録を残して戻る']])}],['後で出る']])}
+const c0=cur;cur=function(){const q=c0(),d=q&&due();return d?{at:'office',n:MT[d].t}:q};
+const w0=work;work=function(){const d=due();d?meet(d):w0()};$('act').onclick=()=>work();
+// 資格: [勉強時間の目安, 合格すると]
+const LIC=[['2級土木施工管理技士',40],['1級土木施工管理技士',80]];
+function study(){const l=G.lic||0;if(l>=2)return show('<h3>資格</h3><p>1級まで取得済み。</p>',[['閉じる']]);const [n,need]=LIC[l],h=G.study||0;
+show(`<h3>${n}</h3><p>勉強時間 ${h} / ${need}時間</p><small>試験は60日ごと(次は${60-G.day%60}日後まで受付)。勉強が足りないと不合格になりやすい。</small>`,[['2時間勉強する',()=>{G.study=h+2;spend(120);save();study()}],['受験する',()=>{const term=Math.floor(G.day/60);if(G.exam===term)return show('<h3>受験済み</h3><p>次の試験期まで待つ。</p>',[['戻る',study]]);G.exam=term;spend(240);const ok=Math.random()<Math.min(.95,(h/need)**2*.85+Math.min(.1,(G.log||[]).length*.01));if(ok){G.lic=l+1;G.study=0}save();hud();show(`<h3>${ok?'合格':'不合格'}</h3><p>${ok?n+'を取得した。':'勉強時間は残る。次の期に再挑戦。'}</p>`,[['閉じる']])}],['閉じる']])}
+// 昇進: 役職ごとの条件 [完了工事, 合格率%, 資格]
+const REQ=[[1,50,0],[2,60,0],[3,60,0],[4,70,1],[6,70,2],[8,75,2],[10,75,2],[13,80,2],[16,80,2],[20,85,2]];
+const status=()=>{const r=REQ[G.rank],d=G.daicho||[],done=(G.log||[]).length,rate=d.length?Math.round(d.filter(x=>x[4]).length/d.length*100):0;return r?[['完了した工事',done,r[0],done>=r[0]],['出来形の合格率(%)',rate,r[1],rate>=r[1]],['資格(級の段階)',G.lic||0,r[2],(G.lic||0)>=r[2]],['信頼',Math.round(G.v.信),50,G.v.信>=50]]:[]};
+const tbl=()=>`<table><tr><td>条件</td><td>現在</td><td>必要</td></tr>${status().map(s=>`<tr><td>${s[0]}</td><td>${s[1]}</td><td>${s[2]} ${s[3]?'○':'×'}</td></tr>`).join('')}</table>`;
+review=function(){const t=tbl(),ok=G.rank<10&&status().every(s=>s[3]);const who=G.rank<6?chief().n:'支店長';if(ok){G.rank++;G.rankDay=0}else G.rankDay=4;save();hud();
+show(`<h3>評価面談</h3>${t}<p>${who}「${ok?`来期から${RANKS[G.rank]}を任せる」`:'今回は見送りだ。×の項目を埋めてほしい」'}</p>`,[['翌日へ',brief]])};
+const p0=pc;pc=function(){p0();const add_=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;$('modal').prepend(b)};
+add_('議事録を見る',()=>show('<h3>議事録</h3>'+((G.mins||[]).map(m=>`<p>${m[0]}日目 ${m[1]}<br><small>${m[2]}<br>${esc(m[3])}</small></p>`).join('')||'<p>記録なし</p>'),[['閉じる']]));
+add_('昇進の条件を見る',()=>show(`<h3>${RANKS[G.rank]}の次へ</h3>${G.rank<10?tbl():'<p>最上位です。</p>'}`,[['閉じる']]));
+add_('資格の勉強・受験',study)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 職人AI: ニューラルネット(入力6→中間8→行動4) =====
+// 入力: 疲労, 急がせ度, 説明の丁寧さ, 経験, 悪天候, 監督への信頼
+window.AI=(()=>{const ACT=['丁寧に作業','手早く省略','質問して確認','休憩を申し出る'];
+const soft=z=>{const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b);return e.map(v=>v/s)};
+const init=()=>{const r=()=>(Math.random()-.5);return{a:Array.from({length:8},()=>Array.from({length:7},r)),b:Array.from({length:4},()=>Array.from({length:9},r)),n:0}};
+const run=(w,x)=>{const xi=[...x,1],h=[...w.a.map(r=>Math.tanh(r.reduce((s,v,i)=>s+v*xi[i],0))),1];return{xi,h,p:soft(w.b.map(r=>r.reduce((s,v,i)=>s+v*h[i],0)))}};
+// 逆伝播: 目標分布 t に近づける
+function train(w,x,t,lr){const {xi,h,p}=run(w,x),d=p.map((v,i)=>v-t[i]);const dh=w.a.map((_,j)=>d.reduce((s,v,k)=>s+v*w.b[k][j],0)*(1-h[j]*h[j]));
+w.b.forEach((r,k)=>r.forEach((_,j)=>r[j]-=lr*d[k]*h[j]));w.a.forEach((r,j)=>r.forEach((_,i)=>r[i]-=lr*dh[j]*xi[i]))}
+// 事前学習の教師データ(こちらで決めた「人の傾向」から作る)
+const teach=([f,u,k,e,b,s])=>soft([2*k+1.5*e+s-f-u,2*u+f-e-s,1.5*(1-e)+k+s-u-.5,3*f+b-u-1]);
+function pretrain(){const w=init();for(let i=0;i<30000;i++){const x=Array.from({length:6},Math.random);train(w,x,teach(x),.05)}return w}
+const net=()=>G.ai||(G.ai={w:pretrain(),crew:[['佐藤(ベテラン)',.9],['鈴木(中堅)',.55],['高橋(新人)',.15]].map(([n,e])=>({n,e,f:.2,s:.5})),day:0});
+return{ACT,run,net,
+act(tell,wet,cold){const A=net();if(A.day!==G.day){A.day=G.day;A.crew.forEach(c=>c.f*=.35)}
+const [u,k]={'丁寧に説明する':[.2,.9],'短く指示する':[.45,.4],'急いでと伝える':[.95,.2]}[tell]||[.45,.4];
+let noise=0,mins={'丁寧に説明する':15,'短く指示する':5,'急いでと伝える':-10}[tell]||0;
+const log=A.crew.map(c=>{const x=[c.f,u,k,c.e,wet||cold?1:0,c.s],{p}=run(A.w,x);let r=Math.random(),a=0;while(a<3&&(r-=p[a])>0)a++;
+noise+=[-.15,.45,-.05,.1][a]+(1-c.e)*.1;mins+=[0,-5,10,15][a];c.f=Math.min(1,c.f+(a===3?-.3:.2));c.s=Math.max(0,Math.min(1,c.s+(k-u)*.08));return{c,x,a,p}});
+return{log,noise:Math.max(0,noise),mins,text:'<p><small>'+log.map(l=>`${l.c.n}: ${ACT[l.a]}(確率${Math.round(l.p[l.a]*100)}%)`).join('<br>')+'</small></p>'}},
+// 結果から学習: 合格なら取った行動を増やし、不合格の原因になる省略は減らす
+learn(team,ok){const A=net();team.log.forEach(({x,a,p})=>{if(!ok&&a!==1)return;const t=p.map((v,i)=>v*.7+(ok?(i===a?.3:0):(i===a?0:.1)));train(A.w,x,t,.08)});A.w.n++}}})();
+{const p0=pc;pc=function(){p0();const b=document.createElement('button');b.textContent='職人AIの状態を見る';b.onclick=()=>{const A=AI.net(),u=[.45,.4];
+show(`<h3>職人AI</h3><p><small>学習した施工回数: ${A.w.n}。「短く指示した場合」の予測</small></p>`+A.crew.map(c=>{const {p}=AI.run(A.w,[c.f,u[0],u[1],c.e,0,c.s]);return`<p>${c.n}<br><small>疲労${Math.round(c.f*100)} 信頼${Math.round(c.s*100)}<br>${AI.ACT.map((n,i)=>`${n} ${Math.round(p[i]*100)}%`).join('、')}</small></p>`}).join(''),[['閉じる']])};$('modal').prepend(b)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 上司・競合・監督員・住民AI =====
+{const soft=z=>{const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b);return e.map(v=>v/s)};
+const make=(n,o,teach)=>{const w=Array.from({length:o},()=>Array(n+1).fill(0));for(let i=0;i<4000;i++){const x=Array.from({length:n},Math.random);upd(w,x,soft(teach(x)),.1)}return w};
+const prob=(w,x)=>soft(w.map(r=>r.reduce((s,v,i)=>s+v*(i<x.length?x[i]:1),0)));
+function upd(w,x,t,lr){const p=prob(w,x);w.forEach((r,k)=>r.forEach((_,i)=>r[i]+=lr*(t[k]-p[k])*(i<x.length?x[i]:1)))}
+const draw_=p=>{let r=Math.random(),a=0;while(a<p.length-1&&(r-=p[a])>0)a++;return a};
+const learn=(w,x,a,good,lr=.15)=>{const p=prob(w,x);upd(w,x,p.map((v,i)=>v*.7+(good?(i===a?.3:0):(i===a?0:.3/(p.length-1)))),lr)};
+const MARK=[1.22,1.3,1.38,1.46],BOSS=['任せる','一緒に現場を確認する','厳しく指摘する','応援を手配する'],INSP=['承認','追加資料を求める','立会いを指示'],HOME=['静観','問い合わせ','苦情'];
+const N=()=>G.ai2||(G.ai2={boss:make(4,4,([r,o,t,s])=>[3*r+t-1,1-r+t,3*(1-r)-t,2*o+2*(1-s)-1]),
+insp:make(3,3,([r,p,w])=>[3*r+2*p-2,2-2*p,2*(1-r)+w-.5]),home:make(3,3,([night,rush,explain])=>[2*explain+1-night,night+.5,2*night+rush-2*explain]),
+rival:['東日舗装','瀬戸内道路','南予建設'].map(n=>({n,w:make(3,4,([busy,cost,size])=>[2-2*busy-cost,1,busy+cost,2*busy-size]),load:Math.random(),win:0})),last:null});
+const rate_=()=>{const d=(G.daicho||[]).slice(0,10);return d.length?d.filter(x=>x[4]).length/d.length:.5};
+// 上司
+const b0=brief;brief=function(){b0();const A=N(),r=rate_();if(A.last){learn(A.boss,A.last.x,A.last.a,r>=A.last.r)}
+const x=[r,Math.min(1,(G.ot||0)/2700),(G.v.信||50)/100,(G.sch??60)/100],p=prob(A.boss,x),a=draw_(p);A.last={x,a,r};
+if(a===1)G.hp=cl((G.hp??80)-5),score('品',3);if(a===2)score('信',-2),score('安',2);if(a===3)G.sch=cl((G.sch??60)+10);if(a===0)G.boss=cl(G.boss+2);
+save();toast(`<h3>${chief().n}: ${BOSS[a]}</h3><p>${['「今日は君の判断で進めて」','「朝一で現場を一緒に見よう」','「最近の出来形、分かってるよな」','「支店から一人回してもらった」'][a]}</p>`)};
+// 監督員と住民
+const l0=AI.learn;AI.learn=function(team,ok){l0(team,ok);const A=N(),k=G.kj,q=k.cur,night=KJ[k.i][0].includes('夜間')?1:0;
+const xi=[rate_(),q.x.photo?1:0,weather_()?1:0],a=draw_(prob(A.insp,xi));
+const xh=[night,q.x.tell==='急いでと伝える'?1:0,k.p.doc.aisatsu?1:0],h=draw_(prob(A.home,xh));
+if(a===1){spend(40);if(!q.x.photo)score('信',-3)}if(a===2){spend(30);score('信',ok?3:-3)}if(h===2){score('信',-4);spend(30)}
+learn(A.insp,xi,a,ok?a===0:a!==0,.05);learn(A.home,xh,h,h===0||night===1,.03);
+team.text+=`<p>監督員AI: ${INSP[a]}<br>住民AI: ${HOME[h]}</p>`};
+const weather_=()=>{const h=Math.sin(G.day*91.7)*1000;return h-Math.floor(h)<.22};
+// 競合の入札
+$('send').onclick=()=>{const j=G.job,a=val('B5'),b=val('D8'),c=val('D10'),no=m=>{spend(10);$('xt').textContent='所長の赤ペン: '+m};
+if(!(Math.abs(a-j.ton)<=.5))return no('B5 合材は 面積×厚さ×密度');if(!(Math.abs(b-j.direct)<=1000))return no('D8 は D5+D6+D7');if(!(c>0))return no('D10 に提出金額を入れる');
+const A=N(),bids=A.rival.map(r=>{const x=[r.load,Math.random(),j.A/2000],m=draw_(prob(r.w,x));return{r,x,m,v:Math.round(j.direct*MARK[m]/1000)*1000}});
+const ranked=bids.filter(o=>o.v<=j.budget).sort((p,q)=>p.v-q.v),low=ranked[0],mine=c<=j.budget&&(!low||c<=low.v),winner=mine?null:low;
+bids.forEach(o=>{const won=winner===o;learn(o.r.w,o.x,o.m,won&&o.m>0);if(!won&&o.v>Math.min(c,low?low.v:c))learn(o.r.w,o.x,o.m,false,.08);o.r.load=Math.max(0,Math.min(1,o.r.load+(won?.3:-.1)));if(won)o.r.win++});
+spend(60);shut();G.job=null;let h;if(mine){h=c<b*1.2?'落札したが赤字':'落札';score('原',c<b*1.2?-12:10);score('信',3)}else{h=winner?`${winner.r.n}が落札`:'予定価格超過で不調';score('原',-3)}
+save();hud();show(`<h3>${h}</h3><p>あなた ${yen(c)}円<br>${bids.map(o=>`${o.r.n} ${yen(o.v)}円`).join('<br>')}<br>予定価格 ${yen(j.budget)}円</p>`,[['閉じる']])};
+const p0=pc;pc=function(){p0();const b=document.createElement('button');b.textContent='上司・競合AIの状態を見る';b.onclick=()=>{const A=N(),x=[rate_(),Math.min(1,(G.ot||0)/2700),G.v.信/100,(G.sch??60)/100];
+show(`<h3>AIの予測</h3><p>${chief().n}<br><small>${prob(A.boss,x).map((v,i)=>`${BOSS[i]} ${Math.round(v*100)}%`).join('、')}</small></p>`+A.rival.map(r=>`<p>${r.n}(落札${r.win}件)<br><small>手持ち工事の多さ ${Math.round(r.load*100)}%</small></p>`).join(''),[['閉じる']])};$('modal').prepend(b)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 毎日の業務 =====
+{const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),O=a=>a[R(0,a.length-1)];
+const num=v=>Number(String(v).normalize('NFKC').replace(/[,，]/g,'')),near=(v,t,r)=>v!==''&&Math.abs(num(v)-t)<=r;
+const inp=(id,l)=>[id,l],sel=(id,l,o)=>[id,l,o],txt=l=>v=>v.length>=10?null:`${l}は10字以上で具体的に書く`;
+// 各業務: [名前, 分, 資料を作る, 資料表示, 入力欄, 確認]
+const J={
+ukeire:['合材の受入検査',20,()=>({t:[R(135,175),R(95,170),R(140,185)]}),d=>`出荷温度の指定 150〜170℃。到着車の実測: ${d.t.map((t,i)=>`${i+1}号車 ${t}℃`).join('、')}`,()=>[0,1,2].map(i=>sel('a'+i,`${i+1}号車`,['未判定','受入れ','返品'])),(v,d)=>d.t.map((t,i)=>v['a'+i]!==(t>=150&&t<=170?'受入れ':'返品')&&`${i+1}号車の判定が指定と合わない`)],
+tenken:['重機の始業前点検',20,()=>({s:['油圧ホース','バックブザー','ブレーキ','回転灯'].map(n=>[n,O(['異常なし','異常なし','油がにじんでいる','作動しない','ひびがある'])])}),d=>d.s.map(x=>`${x[0]}: ${x[1]}`).join('<br>'),d=>[...d.s.map((x,i)=>sel('a'+i,x[0],['未記入','良','要整備'])),inp('act','処置内容(異常なしなら「なし」)')],(v,d)=>[...d.s.map((x,i)=>v['a'+i]!==(x[1]==='異常なし'?'良':'要整備')&&`${x[0]}の記録が状態と違う`),d.s.some(x=>x[1]!=='異常なし')?txt('処置内容')(v.act):!v.act&&'処置内容が未記入']],
+sanpai:['産業廃棄物の管理票',25,()=>({a:R(3,12)*100,d:O([4,5])}),d=>`切削面積 ${d.a}㎡、切削深さ ${d.d}cm、密度2.35t/㎥。10t車(最大積載量9.2t)で運搬。`,()=>[inp('t','アスファルト塊の量(t)'),inp('c','運搬台数'),sel('k','品目',['選択','汚泥','がれき類','木くず'])],(v,d)=>{const t=d.a*d.d/100*2.35;return[!near(v.t,t,1)&&'量 = 面積×深さ(m)×密度',!near(v.c,Math.ceil(t/9.2),0)&&'台数は量÷9.2の切り上げ',v.k!=='がれき類'&&'品目が違う']}],
+dekidaka:['協力会社の出来高と請求の確認',25,()=>{const q=R(20,90)*10,u=O([650,800,950]);return{q,u,bill:q*u+O([0,0,u*50,u*100])}},d=>`実測数量 ${d.q}㎡、契約単価 ${d.u}円/㎡、請求額 ${d.bill.toLocaleString()}円`,()=>[inp('pay','支払う金額(円)'),sel('r','対応',['選択','請求どおり処理','差額を協力会社に確認'])],(v,d)=>[!near(v.pay,d.q*d.u,0)&&'金額 = 実測数量×契約単価',v.r!==(d.bill===d.q*d.u?'請求どおり処理':'差額を協力会社に確認')&&'請求との差を確認する']],
+kyoiku:['新規入場者教育',30,()=>({who:O(['応援の作業員2人','新しい誘導員1人','ダンプ運転手3人'])}),d=>`本日から ${d.who} が現場に入る。`,()=>[inp('a','立入禁止の範囲'),inp('b','緊急時の連絡先と避難場所'),inp('c','この人たちに特に注意してほしいこと')],v=>[txt('立入禁止')(v.a),txt('連絡先')(v.b),txt('注意事項')(v.c)]],
+kujo:['苦情の受付記録',30,()=>({s:O(['夜間の振動で眠れない','車庫の出入りができない','砂ぼこりで洗濯物が汚れた','段差で自転車が転びそうになった']),h:R(8,20),n:O(['佐々木','井上','西川','大西'])}),d=>`${d.h}時、${d.n}さんから電話「${d.s}」`,()=>[inp('n','申し出た人'),inp('h','受付時刻(時)'),inp('c','内容'),inp('a','対応と回答期限'),sel('r','上司への共有',['しない','当日中に共有'])],(v,d)=>[!v.n.includes(d.n)&&'氏名の記録が違う',!near(v.h,d.h,0)&&'時刻が違う',!v.c&&'内容が未記入',txt('対応')(v.a),v.r!=='当日中に共有'&&'苦情は当日中に共有する']],
+kinkyu:['緊急の道路陥没対応',60,()=>({w:R(5,15)*10,dp:R(5,30),pl:O(['市道3号','駅前通り','港沿いの県道'])}),d=>`自治体から連絡: ${d.pl}に直径${d.w}cm、深さ${d.dp}cmの陥没。`,()=>[inp('pl','場所'),inp('v','常温合材の必要量(kg)。円の面積×深さ×密度2.2t/㎥'),sel('f','最初に行うこと',['選択','合材を詰める','通行規制と安全確保','原因の調査']),inp('a','報告内容')],(v,d)=>{const kg=Math.PI*(d.w/200)**2*(d.dp/100)*2200;return[!v.pl.includes(d.pl.slice(0,2))&&'場所が違う',!near(v.v,kg,kg*.08+1)&&'必要量の計算が違う',v.f!=='通行規制と安全確保'&&'まず安全確保',txt('報告内容')(v.a)]}],
+kotei2:['工程表の作成',35,()=>({a:R(8,30)*100,c:O([300,400,500]),r:R(1,3)}),d=>`施工面積 ${d.a}㎡、1日の施工能力 ${d.c}㎡、雨などの予備日 ${d.r}日。月曜着工、土日は休み。`,()=>[inp('n','必要な作業日数(予備日込み)'),sel('e','完了する曜日',['月','火','水','木','金'])],(v,d)=>{const n=Math.ceil(d.a/d.c)+d.r;return[!near(v.n,n,0)&&'日数 = 面積÷能力(切り上げ)+予備日',v.e!==['月','火','水','木','金'][(n-1)%5]&&'曜日が違う(土日を除く)']}],
+core:['コア採取と締固め度の計算',30,()=>({b:O([2.35,2.38,2.4]),m:[R(2200,2340)/1000,R(2200,2340)/1000,R(2200,2340)/1000]}),d=>`基準密度 ${d.b}g/㎤、コア3本の密度 ${d.m.join('、')}。合格は平均の締固め度94%以上。`,()=>[inp('v','平均の締固め度(%) 小数1位'),sel('r','判定',['選択','合格','不合格'])],(v,d)=>{const x=d.m.reduce((a,b)=>a+b)/3/d.b*100;return[!near(v.v,x,.2)&&'締固め度 = 平均密度÷基準密度×100',v.r!==(x>=94?'合格':'不合格')&&'判定が違う']}],
+wbgt:['暑さ指数と休憩の記録',15,()=>({w:R(22,33)}),d=>`現在の暑さ指数 ${d.w}。社内の目安: 25未満は通常、25〜30は1時間ごとに休憩、31以上は30分ごとに休憩。`,()=>[sel('r','指示する休憩',['通常','1時間ごと','30分ごと']),inp('a','水分・塩分と日陰の手配')],(v,d)=>[v.r!==(d.w>=31?'30分ごと':d.w>=25?'1時間ごと':'通常')&&'目安と合わない',txt('手配の内容')(v.a)]],
+haisha:['合材工場への配車変更',15,()=>({t:R(4,12)*10,p:R(2,4)*10,s:O([2,3,4])}),d=>`残り ${d.t}t。敷均しは1時間に ${d.p}t。渋滞で次の便が ${d.s*10}分遅れる。10t車(最大積載量9.2t)。`,()=>[inp('n','残りの台数'),inp('i','到着させる間隔(分)'),inp('m','工場と現場への連絡内容')],(v,d)=>[!near(v.n,Math.ceil(d.t/9.2),0)&&'台数は残量÷9.2の切り上げ',!near(v.i,552/d.p,1)&&'間隔 = 9.2t÷1時間の敷均し量×60分',txt('連絡内容')(v.m)]],
+patrol:['安全パトロールの指摘対応',30,()=>({s:O(['重機の旋回範囲に立入防止がない','夜間の保安灯が1か所消えている','歩行者通路に段差がある','安全帯を使わず荷台で作業していた'])}),d=>`指摘事項: ${d.s}`,()=>[inp('a','すぐに行った是正'),inp('b','原因'),inp('c','再発防止策'),sel('p','是正前後の写真',['なし','前後とも撮影'])],v=>[txt('是正')(v.a),txt('原因')(v.b),txt('再発防止')(v.c),v.p!=='前後とも撮影'&&'是正の写真が必要']],
+shukan:['週間工程の報告書',30,()=>({plan:R(20,60)*10,done:R(18,60)*10}),d=>`今週の計画 ${d.plan}㎡、実績 ${d.done}㎡`,()=>[inp('r','達成率(%) 整数'),inp('c','差の理由'),inp('n','来週の対応')],(v,d)=>[!near(v.r,d.done/d.plan*100,1)&&'達成率 = 実績÷計画×100',txt('理由')(v.c),txt('来週の対応')(v.n)]],
+kubun:['材料の受払い',20,()=>({a:R(5,20)*10,i:R(5,30)*10,u:R(5,20)*10}),d=>`乳剤の前日残 ${d.a}L、本日納入 ${d.i}L、使用 ${Math.min(d.u,d.a+d.i)}L`,()=>[inp('z','本日の残量(L)'),sel('o','発注',['不要','追加発注する'])],(v,d)=>{const z=d.a+d.i-Math.min(d.u,d.a+d.i);return[!near(v.z,z,0)&&'残量 = 前日残+納入−使用',v.o!==(z<100?'追加発注する':'不要')&&'残量100L未満なら追加発注']}],
+shashin:['工事写真の整理',25,()=>({p:shuffle([['コーンと看板が並んでいる','交通規制'],['温度計が合材に刺さっている','温度管理'],['スケールを当てた切削面','出来形管理'],['朝礼で全員が集まっている','安全管理']])}),d=>d.p.map((x,i)=>`写真${i+1}: ${x[0]}`).join('<br>'),d=>d.p.map((x,i)=>sel('a'+i,`写真${i+1}の分類`,['未分類','安全管理','交通規制','温度管理','出来形管理'])),(v,d)=>d.p.map((x,i)=>v['a'+i]!==x[1]&&`写真${i+1}の分類が違う`)],
+shunko:['竣工書類の確認',40,()=>({n:R(8,30),ng:R(0,3)}),d=>`出来形の測点 ${d.n}点のうち、管理値外が ${d.ng}点。`,()=>[inp('r','合格率(%) 整数に四捨五入'),sel('s','提出の判断',['選択','このまま提出','手直しと再測定をしてから提出'])],(v,d)=>[!near(v.r,Math.round((d.n-d.ng)/d.n*100),0)&&'合格率の計算が違う',v.s!==(d.ng?'手直しと再測定をしてから提出':'このまま提出')&&'判断を見直す']],
+shiken:['合材の日常管理試験',30,()=>({a:R(52,62)/10,t:R(150,175)}),d=>`抽出試験のアスファルト量 ${d.a}%(目標5.6%、許容±0.3%)。出荷温度 ${d.t}℃(指定150〜170℃)。`,()=>[sel('a','アスファルト量の判定',['未判定','合格','不合格']),sel('t','温度の判定',['未判定','合格','不合格']),inp('m','工場への連絡内容')],(v,d)=>[v.a!==(Math.abs(d.a-5.6)<=.301?'合格':'不合格')&&'アスファルト量の判定が違う',v.t!==(d.t>=150&&d.t<=170?'合格':'不合格')&&'温度の判定が違う',txt('連絡内容')(v.m)]],
+mimawari:['場内の見回り',20,()=>({x:O(['通路にホースが出ている','消火器の前に資材がある','立入禁止の表示が倒れている'])}),d=>`見回り中に気づいた: ${d.x}。`,()=>[inp('p','状況'),inp('a','その場でとった処置')],v=>[txt('状況')(v.p),txt('処置')(v.a)]]
+};
+window.J=J;
+const today=()=>{if(!G.duty||G.duty.day!==G.day){const left=G.duty?G.duty.list.filter(x=>!x.done).length:0;if(left)score('信',-2*left);G.duty={day:G.day,list:shuffle(Object.keys(J)).slice(0,4).map(id=>({id,d:J[id][2]()}))};save()}return G.duty.list};
+function open__(i,msg){const it=today()[i],[title,min,,info,fields,check]=J[it.id],F=fields(it.d),old=it.v||{};
+show(`<h3>${title}</h3><p>${info(it.d)}</p>${msg?`<p><b>差し戻し:</b><br>${msg}</p>`:''}${F.map(([id,l,o])=>`<label>${l}${o?`<select id="j_${id}">${o.map(x=>`<option ${old[id]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input id="j_${id}" value="${esc(old[id]||'')}">`}</label>`).join('')}`,[['提出する',()=>{const v={};F.forEach(([id])=>v[id]=$('j_'+id).value);it.v=v;const e=check(v,it.d).filter(Boolean);spend(e.length?10:min);save();
+if(e.length)return open__(i,e.join('<br>'));it.done=1;score('信',2);score(['ukeire','dekidaka','sanpai'].includes(it.id)?'原':'安',3);save();hud();toast(`<p>${title}を完了した。</p>`);list()}],['後でやる',list]])}
+function list(){const l=today();show(`<h3>本日の業務</h3><p><small>残すと翌日に信頼が下がる。</small></p>`,[...l.map((x,i)=>[`${x.done?'済 ':''}${J[x.id][0]}`,()=>x.done?list():open__(i)]),['閉じる']])}
+const p0=pc;pc=function(){p0();const b=document.createElement('button'),n=today().filter(x=>!x.done).length;b.textContent=`本日の業務(残り${n}件)`;b.onclick=list;$('modal').prepend(b)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 社内システム: 勤怠・在庫・原価・稟議(互いに連動) =====
+{const ITEM={'アスファルト乳剤(L)':[2000,120],'常温合材(袋)':[20,1500],'ひび割れ注入材(kg)':[50,600],'カラー塗料(kg)':[100,900]};
+const USE={tack:['アスファルト乳剤(L)',p=>p.len*p.w*.4],prime:['アスファルト乳剤(L)',p=>p.len*p.w*1.5],ana:['常温合材(袋)',()=>6],hibi:['ひび割れ注入材(kg)',()=>20],color:['カラー塗料(kg)',()=>70]};
+const E=()=>G.erp||(G.erp={stock:Object.fromEntries(Object.entries(ITEM).map(([n,v])=>[n,v[0]/2])),orders:[],att:{},cost:[],ringi:[]});
+const yen_=n=>Math.round(n).toLocaleString()+'円';
+function sync(){const s=E();s.orders=s.orders.filter(o=>{if(o.day<=G.day){s.stock[o.item]+=o.qty;return false}return true});
+if(G.day){const a=s.att[G.day]||(s.att[G.day]={in:480,out:480});a.out=Math.max(a.out,Math.round(G.min||480))}}
+const short_=()=>{const k=job(),u=USE[KJ[k.i][1][k.s]];if(!u||!k.p)return null;const q=Math.ceil(u[1](k.p));return E().stock[u[0]]<q?[u[0],q]:null};
+const w0=work;work=function(){sync();const m=short_();if(m)return show(`<h3>材料が足りない</h3><p>${m[0]}: 必要 ${m[1]} / 在庫 ${Math.floor(E().stock[m[0]])}</p><p>社内システムの在庫・発注で手配する(翌日納品)。</p>`,[['社内システムを開く',stock],['閉じる']]);w0()};$('act').onclick=()=>work();
+const l0=AI.learn;AI.learn=function(team,ok){l0(team,ok);const k=G.kj,key=KJ[k.i][1][k.s],s=E(),u=USE[key];let mat=0;
+if(u){const q=Math.ceil(u[1](k.p));s.stock[u[0]]=Math.max(0,s.stock[u[0]]-q);mat=q*ITEM[u[0]][1]}if(key==='shiki')mat=k.p.len*k.p.w*k.p.t/100*2.35*12000;
+const lab=+k.cur.x.man*22000*(540/+k.cur.x.man)/480;s.cost=[{d:G.day,n:KJ[k.i][0],s:ST[key][0],mat,lab,re:ok?0:50000},...s.cost].slice(0,80);
+team.text+=`<p><small>社内システムに記録: 材料 ${yen_(mat)}、労務 ${yen_(lab)}</small></p>`};
+const back=['戻る',()=>erp()];
+function stock(){sync();const s=E();show('<h3>在庫・発注</h3><table><tr><td>品目</td><td>在庫</td><td>発注中</td></tr>'+Object.keys(ITEM).map(n=>`<tr><td>${n}</td><td>${Math.floor(s.stock[n])}</td><td>${s.orders.filter(o=>o.item===n).reduce((a,o)=>a+o.qty,0)}</td></tr>`).join('')+`</table><label>品目<select id="e_i">${Object.keys(ITEM).map(n=>`<option>${n}</option>`).join('')}</select></label><label>数量<input id="e_q" inputmode="numeric"></label>`,[['発注する(10分)',()=>{const item=$('e_i').value,qty=Math.floor(+$('e_q').value.normalize('NFKC'));spend(10);if(qty>0){const cost=qty*ITEM[item][1];if(cost>200000&&!s.ringi.some(r=>r.ok&&!r.used&&r.amt>=cost))return show(`<h3>稟議が必要</h3><p>${yen_(cost)}の発注は、20万円を超えるので稟議を通す。</p>`,[['稟議を出す',ringi],back]);const r=cost>200000&&s.ringi.find(r=>r.ok&&!r.used&&r.amt>=cost);if(r)r.used=1;s.orders.push({item,qty,day:G.day+1});save()}stock()}],back])}
+function ringi(){const s=E();show('<h3>稟議</h3>'+(s.ringi.slice(0,6).map(r=>`<p>${r.ok?'承認':'差し戻し'} ${yen_(r.amt)}<br><small>${esc(r.why)}</small></p>`).join('')||'')+'<label>金額(円)<input id="e_a" inputmode="numeric"></label><label>理由(何の工事で、なぜ必要か)<textarea id="e_w" rows="3"></textarea></label>',[['申請する(30分)',()=>{const amt=+$('e_a').value.normalize('NFKC').replace(/,/g,''),why=$('e_w').value;spend(30);if(amt>0){s.ringi.unshift({amt,why,ok:why.length>=15&&amt<=1000000&&G.v.信>=30});save()}ringi()}],back])}
+function att(){sync();const s=E(),h=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`;show(`<h3>勤怠</h3><p>今月の残業 ${((G.ot||0)/60).toFixed(1)}h / 45h</p><table><tr><td>日</td><td>出勤</td><td>最終記録</td></tr>${Object.entries(s.att).slice(-10).reverse().map(([d,a])=>`<tr><td>${d}日目</td><td>${h(a.in)}</td><td>${h(a.out)}</td></tr>`).join('')}</table>`,[back])}
+function cost(){const s=E(),sum=k=>s.cost.reduce((a,c)=>a+c[k],0);show(`<h3>原価管理</h3><p>累計 材料 ${yen_(sum('mat'))}<br>労務 ${yen_(sum('lab'))}<br>手直し ${yen_(sum('re'))}</p>`+s.cost.slice(0,12).map(c=>`<p><small>${c.d}日目 ${c.n}・${c.s}: ${yen_(c.mat+c.lab+c.re)}</small></p>`).join(''),[back])}
+function erp(){sync();show('<h3>社内システム</h3>',[['在庫・発注',stock],['稟議',ringi],['勤怠',att],['原価管理',cost],['閉じる']])}
+setInterval(()=>{if(G.name)sync()},3000);
+const p0=pc;pc=function(){p0();const b=document.createElement('button');b.textContent='社内システム(在庫・稟議・勤怠・原価)';b.onclick=erp;$('modal').prepend(b)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 実在の営業所100か所(前田道路公式サイトの支店ページより) =====
+// 記号: P=合材工場が同じ住所か隣, Y=乳剤工場も, H=製品販売所も, C=破砕工場(関係会社)
+{const RAW={
+北海道:'札幌|札幌市手稲区西宮の沢2条2-3-20;東札幌|札幌市白石区本通14丁目北5-7;苫小牧|苫小牧市東開町1-7-71;旭川|旭川市東鷹栖東1条2-269-158;函館|北斗市久根別5-95-13|P;帯広|帯広市西20条北2-27-7;釧路|釧路市星が浦南2-3-11|P',
+東北:'仙台|仙台市宮城野区福室字弁当2番57-2;仙台南|岩沼市桜5-7-17;古川|大崎市古川清水字新今新田59-1|PY;八戸|八戸市北インター工業団地3-1-1|P;岩手|紫波郡矢巾町大字南矢幅6-529;一関|一関市萩荘字袋田156-1;秋田|秋田市御所野堤台1-5-1-8;福島|福島市成川字杵清水15-1;郡山|郡山市桑野2-39-4;いわき|いわき市小名浜林城字辻前2',
+北関東:'埼玉|三郷市谷口225-2;伊奈|北足立郡伊奈町中央2-153;武蔵野|新座市野火止2-10-27;浦和|さいたま市桜区宿238-4;東松山|東松山市新宿町3-8;宇都宮|宇都宮市平出町3751-16;栃木|真岡市鷲巣712-2;茨城|つくば市稲岡字屋敷台785|H;勝田|ひたちなか市東石川字堂宝地3091-18;群馬|佐波郡玉村町大字川井1790|P;館林|館林市近藤町290-2|P',
+東京:'東京|江戸川区東葛西3-17-14|C;品川|品川区勝島1-3-20;千葉|千葉市稲毛区長沼町461-1;足立|足立区西加平1-1-16;北|北区浮間5-17-3;東京西|調布市緑ヶ丘2-55-7;多摩|立川市幸町2-23-9;昭島|昭島市拝島町4-12-19;船橋|船橋市栄町1-19-19;君津|君津市外箕輪1-9-5;市原|市原市八幡浦2-8-1|P;柏|船橋市小野田町1514|P;佐原|香取市与倉832-1;湾岸|江東区枝川2-13-1',
+西関東:'横浜|横浜市保土ケ谷区峰沢町280|H;相模原|相模原市南区若松1-1-14;京浜|川崎市川崎区小田5-15-11;秦野|秦野市曽屋5910-3;湘南|茅ヶ崎市赤羽根2263;山梨|南都留郡富士河口湖町船津2115',
+北陸:'新潟|新潟市東区紫竹卸新町86-5;上越|上越市下源入字石橋94-1;富山|富山市萩原534-1;松本|松本市大字笹賀7099-3;長野|長野市大字高田1276-1;金沢|金沢市末町七字12-9',
+中部:'名古屋|長久手市蟹原1701;知多|半田市新居町5-122;豊田|豊田市永覚新町3-87;西名古屋|名古屋市港区小賀須3-1701-3;四日市|四日市市西日野町266-1;豊橋|豊橋市神野新田町字ヲノ割29-1;岐阜|羽島市正木町南及5-2271-1|P;浜松|浜松市中央区北島町550;静岡|藤枝市岡部町内谷字藤太丸784-2|P;沼津|沼津市岡宮1207-1;富士|富士市日乃出町74',
+関西:'神戸|神戸市西区伊川谷町有瀬300-1;大阪|守口市南寺方東通5-20-22;京都|長岡京市勝竜寺蔵道13|PY;滋賀|栗東市安養寺7-5-7;福井|福井市寺前町12字川原70|P;泉州|堺市西区鳳北町3-23;奈良|磯城郡田原本町大字阪手355-1;伊丹|伊丹市荒牧6-1-9;姫路|姫路市玉手4-112',
+中国:'広島|広島市南区出島1-33-46;東広島|東広島市西条町上三永340|P;岩国|岩国市多田2-108-6;福山|福山市曙町1-18-12;山口|山口市鋳銭司3598-1;下関|下関市長府扇町9-32|P;岡山|岡山市南区浜野4-21-10;倉敷|倉敷市連島町矢柄5371|P;島根|出雲市斐川町神氷933|P',
+四国:'香川|高松市小村町474-1;西讃|丸亀市飯山町東坂元3618-1;徳島|徳島市東沖洲2-2|H;東予|西条市丹原町田野上方496-1|P;松山|松山市中央2-48-5;宇和島|宇和島市保田甲1278;高知|高知市東雲町1-18',
+九州:'福岡|福岡市東区東浜2-69-1|P;筑紫|大野城市御笠川2-14-1|P;北九州|北九州市小倉北区西港町86-16;大分|大分市大字中戸次4822|P;熊本|熊本市東区御領6-5-35|P;八女|八女郡広川町大字藤田1428|PY;長崎|諫早市栗面町546|P;南九州|宮崎市清武町今泉甲3135-9|P;鹿児島|鹿児島市下荒田1-1-10;沖縄|那覇市金城4-1-3'};
+const OF=Object.entries(RAW).flatMap(([b,s])=>s.split(';').map(x=>{const [n,a,f='']=x.split('|');return{b,n,a,f}}));
+window.OFFICES=OF;
+const me_=()=>OF[G.office??0];
+// 営業所の見た目(併設設備と地域)
+const plant=new THREE.Group();cyl(1.6,8,0xb8bec4,-42,4,-28,plant);cyl(1.6,8,0xb8bec4,-46,4,-28,plant);cyl(.5,12,0x666666,-50,6,-28,plant);box(12,2,5,0xf2b705,-45,1,-22,plant);S.add(plant);
+const palm=new THREE.Group();for(const x of[-34,-14]){cyl(.3,5,0x8a6a45,x,2.5,-9,palm);for(let i=0;i<5;i++)box(3,.15,.6,0x2f8f4f,x+Math.cos(i*1.26),5.2,-9+Math.sin(i*1.26),palm).rotation.y=-i*1.26}S.add(palm);
+const snow=new THREE.Group();for(let i=0;i<40;i++)box(1+Math.random()*2,.2,1+Math.random()*2,0xf4f8fb,-60+Math.random()*120,.12,(Math.random()<.5?-1:1)*(10+Math.random()*40),snow);S.add(snow);
+let shown;function look(){const o=me_();if(shown===o.n)return;shown=o.n;plant.visible=o.f.includes('P');palm.visible=['南九州','鹿児島','沖縄'].includes(o.n);snow.visible=['北海道','東北','北陸'].includes(o.b);
+spot.office[2]=o.n+'営業所';if(window.SIM)SIM.shiki[0][2][4]=o.f.includes('P')?15:60}
+const tag_=document.createElement('div');tag_.style.fontSize='11px';$('hud').append(tag_);
+setInterval(()=>{if(!G.name||G.office==null)return;look();const o=me_();tag_.textContent=`${o.b}支店 ${o.n}営業所${o.f.includes('P')?'(合材工場併設)':''}`},500);
+function pickOffice(b){if(!b)return show('<h3>支店を選んで営業所を調べる</h3>',[...Object.keys(RAW).map(k=>[`${k}支店(${OF.filter(o=>o.b===k).length})`,()=>pickOffice(k)]),['閉じる']]);
+show(`<h3>${b}支店の営業所</h3>`,[...OF.map((o,i)=>[o,i]).filter(([o])=>o.b===b).map(([o,i])=>[o.n+'営業所',()=>card(i)]),['戻る',()=>pickOffice()]])}
+function card(i){const o=OF[i],ex=[o.f.includes('P')&&'合材工場',o.f.includes('Y')&&'乳剤工場',o.f.includes('H')&&'製品販売所',o.f.includes('C')&&'破砕工場(関係会社)'].filter(Boolean);
+show(`<h3>${o.n}営業所</h3><p>${o.a}<br>併設・隣接: ${ex.join('、')||'公式一覧に記載なし'}</p>`,[['Googleマップで実物を見る',()=>{window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('前田道路 '+o.n+'営業所 '+o.a),'_blank');card(i)}],['戻る',()=>pickOffice(o.b)]])}
+// 受注した仕事が現場になる
+const TYPE={'市役所':0,'工場の駐車場':15,'商業施設':11,'学校の通路':1,'運送会社':1};
+function feed(){if(!G.kj&&(G.won||[]).length){const w=G.won.shift();G.kj={i:w.i,s:0,ng:0,who:w.who,p:{len:w.A/5,w:5,t:w.t,doc:{}}};save();hud()}if(G.kj?.who)spot.site[2]=G.kj.who+'の現場'}
+const job0=job;job=function(){feed();return G.kj?job0():{i:0,s:0,ng:0,p:{len:0,w:0,t:5,doc:{}}}};
+const send0=$('send').onclick;$('send').onclick=()=>{const j=G.job&&{...G.job};send0();if(j&&!G.job&&/^落札/.test($('modal').querySelector('h3')?.textContent||'')){G.won=[...(G.won||[]),{i:TYPE[j.who],who:j.who,A:j.A,t:j.t}];feed();save();
+const p=document.createElement('p');p.textContent=`受注: ${j.who} ${j.A}㎡。右の現場で施工します${G.kj?.who===j.who?'':'(今の工事の次)'}。`;$('modal').prepend(p)}};
+const c0=cur;cur=function(){const q=c0();if(!q)return q;feed();return G.kj?q:{at:'office',n:'見積を出して受注する'}};
+const w0=work;work=function(){feed();if(G.kj)return w0();show('<h3>受注した工事がありません</h3><p>見積書を出して、競合より安く、赤字にならない金額で落札しよう。</p>',[['見積書を作る',estimate],['閉じる']])};$('act').onclick=()=>work();
+const p0=pc;pc=function(){p0();const b=document.createElement('button');b.textContent='営業所一覧(全国100か所)';b.onclick=()=>pickOffice();$('modal').prepend(b)};$('pc').onclick=pc
+// 異動は人事が決める(入社時の配属と、60日ごとの定期異動。工事中は終わってから)
+function assign(){const first=G.office==null,old=first?null:me_();const same=old&&Math.random()<.7;const list=OF.map((o,i)=>i).filter(i=>OF[i]!==old&&(!same||OF[i].b===old.b));G.office=list[Math.floor(Math.random()*list.length)];G.moveDay=G.day+60;const o=OF[G.office];G.career=[...(G.career||[]),[G.day,o.b,o.n]];save();look();hud();
+show(`<h3>人事発令</h3><p>${esc(G.name)} 殿<br>${first?'':`${old.n}営業所から、`}<b>${o.b}支店 ${o.n}営業所</b>への${first?'配属':'異動'}を命ずる。</p>`,[['拝命する']])}
+setInterval(()=>{if(!G.name||busy)return;if(G.office==null)return (G.train||0)>=6?assign():window.train();if(G.moveDay==null){G.moveDay=G.day+60;save()}else if(G.day>=G.moveDay&&!G.kj)assign()},700)}
+</script>
+<script>
+// ===== 平社員(主任より前)の仕事は所長が決める =====
+{const hira=()=>G.rank<3,boss=()=>chief().n;
+// 工事は所長が割り当てる
+const assignWork=()=>{if(!G.name||!hira()||G.kj||(G.won||[]).length)return;const [i,who]=[[0,'市役所'],[15,'工場の駐車場'],[11,'商業施設'],[1,'学校の通路']][Math.random()*4|0];G.won=[{i,who,A:100*(3+(Math.random()*10|0)),t:5}];save()};
+const c0=cur;cur=function(){assignWork();return c0()};const w0=work;work=function(){assignWork();w0()};$('act').onclick=()=>work();
+// 見積と稟議は平社員には出ない
+const BAN=['見積書を作る','稟議','稟議を出す'];
+new MutationObserver(()=>{if(!G.name||!hira())return;$('modal').querySelectorAll('button').forEach(b=>{if(BAN.includes(b.textContent))b.remove()})}).observe($('modal'),{childList:true,subtree:true});
+const e0=estimate;estimate=function(){if(hira())return show(`<h3>${boss()}</h3><p>「見積と受注はこちらでやる。まず現場を覚えてくれ」</p>`,[['分かりました']]);e0()};
+// 朝の指示
+setInterval(()=>{if(!G.name||G.office==null||busy||mode!=='walk')return;
+if(!hira())return;G.met={...G.met,hattyu:G.day};
+if(G.ordDay===G.day)return;G.ordDay=G.day;assignWork();const q=cur();
+if(G.duty?.day!==G.day){pc();$('modal').style.display='none';busy=false}
+const k=G.kj,step=k?`${KJ[k.i][0]}「${ST[KJ[k.i][1][k.s]][0]}」`:'';save();
+show(`<h3>${boss()}からの指示(${G.day}日目)</h3><p>1. まず: ${q?q.n:'待機'}<br>2. 現場: ${k?`${k.who?k.who+'の':''}${step}`:'なし'}<br>3. 事務: ${(G.duty?.list||[]).map(d=>window.J[d.id]?.[0]).filter(Boolean).join('、')}</p><small>主任になるまで、受注と稟議は所長が行います。</small>`,[['分かりました']])},900)}
+</script>
+<style>#end{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));width:auto;background:#1c2226;color:#fff;display:none}</style>
+<button id="end">片付けて終業する</button>
+<script>
+// ===== 現場の1日: 朝礼→始業前点検→KY→施工→休憩→片付け→日報・退勤 =====
+{const F=()=>G.flow?.day===G.day?G.flow:(G.flow={day:G.day});
+const checks=(title,note,items,min,done,extra='')=>{show(`<h3>${title}</h3><p>${note}</p>${items.map((t,i)=>`<label class="ck"><input type="checkbox" id="k${i}" style="width:auto"> ${t}</label>`).join('')}${extra}`,[['実施して記録する',()=>{const miss=items.filter((t,i)=>!$('k'+i).checked),memo=$('memo')?.value||'';spend(min);done(miss,memo);save();hud()}],['後にする']])};
+const chorei=()=>checks('朝礼','全員を集めて伝えることを確認する。',['場内の清掃とラジオ体操','今日の作業内容と範囲','重機の動く範囲と立入禁止','合図者と誘導員の配置','緊急時の連絡先と病院','体調と持ち物(保護具)の確認'],10,m=>{F().chorei=1;score('安',m.length?-m.length:3);toast(`<p>朝礼を終えた${m.length?`(伝え漏れ${m.length}件)`:''}。</p>`)},'<label>ひとこと<input id="memo"></label>');
+const tenken=()=>checks('始業前点検',`重機の状態を見て回る。${Math.random()<.3?'<br><b>ローラーの下に油のしみがある。</b>':''}`,['油漏れと水漏れ','ブレーキと非常停止','バックブザーと回転灯','燃料と散水タンク','点検表への記入'],15,m=>{F().tenken=1;score('安',m.length?-2*m.length:3);toast(`<p>点検を記録した。${m.length?'未実施の項目がある。':''}</p>`)});
+const clean=()=>checks('片付け・現場の確認','帰る前に現場を一周する。',['路面の清掃と飛散物の回収','開口部と段差の養生','規制材の撤去・固定','重機のキーと燃料の管理','近隣の出入口の確認'],30,m=>{F().clean=1;if(m.length){score('安',-2*m.length);if(Math.random()<.2*m.length)score('信',-6)}else score('信',2);report()});
+function report(){const today=(G.daicho||[]).filter(d=>d[0]===G.day);show(`<h3>終礼・作業日報</h3><p>今日の施工記録: ${today.length?today.map(d=>`${d[2]}(${d[4]?'合格':'不合格'})`).join('、'):'なし'}<br>現在 ${hm(G.min)}</p><label>出面(人)<input id="r1" inputmode="numeric"></label><label>今日の出来事と明日の段取り<textarea id="memo" rows="3"></textarea></label>`,[['日報を出して退勤する',()=>{const memo=$('memo').value,n=+$('r1').value.normalize('NFKC');spend(20);if(!(n>0)||!memo){score('信',-3);toast('<p>日報の記入が薄いと指摘された。</p>')}else score('信',2);G.nippo=[[G.day,n,memo],...(G.nippo||[])].slice(0,30);if(!G.plan)plan();G.task=G.plan.length-1;next0()}],['まだ残る']])}
+const next0=next;next=function(){save();hud();if(G.min>=1020)toast('<p>定時を過ぎた。区切りがついたら片付けて終業しよう。</p>')};
+const c0=cur;cur=function(){const q=c0();if(!q||q.at!=='site'||!G.kj)return q;const f=F();return !f.chorei?{at:'site',n:'朝礼'}:!f.tenken?{at:'site',n:'始業前点検'}:q};
+const w0=work;work=function(){const q=cur(),f=F();if(q?.n==='朝礼')return chorei();if(q?.n==='始業前点検')return tenken();
+if(q?.at==='site'&&!f.lunch&&G.min>=720){f.lunch=1;spend(60);G.hp=cl((G.hp??80)+15);toast('<p>昼休憩をとった。</p>')}w0()};$('act').onclick=()=>work();
+$('end').onclick=()=>F().clean?report():clean();
+setInterval(()=>{$('end').style.display=G.name&&!busy&&mode==='walk'&&(F().chorei||G.min>=900)&&$('pc').style.display!=='block'?'block':'none'},300)}
+// ===== 重機・街・空 =====
+{const grp=(x,z)=>{const g=new THREE.Group();g.position.set(x,0,z);S.add(g);return g},drum=(g,z)=>{const c=cyl(.9,2.4,0x55595e,0,.9,z,g);c.rotation.z=1.5708};
+
+
+
+for(let i=0;i<14;i++){const x=-66+i*10,z=i%2?50:-50,c=[0xe9dcc3,0xc9d6df,0xd9c2b0,0xbfcfb4][i%4];box(6,3.4,5,c,x,1.7,z);box(6.6,.9,5.6,[0x8b3a32,0x3d5a73][i%2],x,3.85,z);for(const d of[-1.6,1.6])box(1.2,1,.1,0x6fa8c9,x+d,2,z+(z>0?-2.55:2.55))}
+const clouds=[];for(let i=0;i<10;i++){const c=add(new THREE.SphereGeometry(3,8,6),0xffffff,-70+i*15,34+i%3*3,-45+(i*29)%80);c.scale.set(2,.55,1);clouds.push(c)}
+(function run(){for(const c of clouds){c.position.x+=.015;if(c.position.x>80)c.position.x=-80}requestAnimationFrame(run)})()}
+</script>
+<script>
+// ===== 画質の自動調整: 端末情報で初期値を決め、実際のfpsで上げ下げする =====
+{const dpr=window.devicePixelRatio||1;
+// [名前, 解像度の倍率, 影]
+const LV=[['最低',.6,false],['低',.85,false],['中',1.25,true],['高',1.75,true],['最高',2,true]];
+const max=LV.reduce((m,l,i)=>i===0||l[1]<=Math.max(dpr,1)?i:m,0);
+function guess(){let s=2;const c=navigator.hardwareConcurrency||4,m=navigator.deviceMemory;if(c>=8)s++;if(c<=2)s--;if(m&&m<=2)s--;if(m&&m>=8)s++;
+try{const gl=document.createElement('canvas').getContext('webgl'),x=gl.getExtension('WEBGL_debug_renderer_info'),n=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):'';if(/swiftshader|llvmpipe|Mali-4|Adreno \(TM\) [34]/i.test(n))s=0;else if(/Apple M|RTX|Radeon RX/i.test(n))s++}catch(e){}
+return Math.max(0,Math.min(max,s))}
+let mode_='自動',lv=guess();try{mode_=localStorage.getItem('gfx')||'自動'}catch(e){}
+function apply(i){lv=i;const [,r,sh]=LV[i];R.setPixelRatio(Math.min(r,dpr));if(R.shadowMap.enabled!==sh){R.shadowMap.enabled=sh;S.traverse?.(o=>{if(o.material)o.material.needsUpdate=true})}label()}
+const sel=document.createElement('select');sel.style.cssText='width:auto;font-size:11px;padding:2px;touch-action:auto';['自動',...LV.slice(0,max+1).map(l=>l[0])].forEach(n=>sel.add(new Option(n,n)));
+const info=document.createElement('span');info.style.fontSize='11px';const row=document.createElement('div');row.append('画質 ',sel,' ',info);$('hud').append(row);
+let fps=0;function label(){info.textContent=`${mode_==='自動'?LV[lv][0]+' ':''}${Math.round(innerWidth*Math.min(LV[lv][1],dpr))}×${Math.round(innerHeight*Math.min(LV[lv][1],dpr))}${fps?` ${fps}fps`:''}`}
+sel.value=[...sel.options].some(o=>o.value===mode_)?mode_:'自動';
+sel.onchange=()=>{mode_=sel.value;try{localStorage.setItem('gfx',mode_)}catch(e){}apply(mode_==='自動'?guess():LV.findIndex(l=>l[0]===mode_))};
+apply(sel.value==='自動'?lv:LV.findIndex(l=>l[0]===sel.value));
+// 3秒ごとに平均fpsを測る。遅ければすぐ下げ、速い状態が続けば上げる
+let n=0,t0=performance.now(),good=0,ceil=max;
+(function m(t){n++;t=t||performance.now();if(document.hidden){n=0;t0=t}else if(t-t0>=3000){fps=Math.round(n*1000/(t-t0));n=0;t0=t;
+if(mode_==='自動'){if(fps<28&&lv>0){ceil=lv-1;good=0;apply(lv-1)}else if(fps>=55&&lv<ceil){if(++good>=4){good=0;apply(lv+1)}}else good=0}label()}requestAnimationFrame(m)})()}
+</script>
+<script>
+// ===== 新入社員研修(技術職は半年: 公式採用サイトより)。課題の中身は学習用の想定 =====
+{const num=v=>Number(String(v).normalize('NFKC').replace(/,/g,'')),near=(v,t,r)=>v!==''&&Math.abs(num(v)-t)<=r,len=(v,l)=>window.kw(v,l);
+// [月, テーマ, 資料, 項目[[名前,選択肢]], 確認]
+const T=[
+['4月','入社式・全体研修(安全衛生)','写真の現場: ダンプが後退中。誘導員は離れた所にいて、作業員がレーキを持って後ろを向いている。',[['危険(何がどうなるか)'],['自分がとる行動'],['ビジネスマナー: 電話の第一声を書く']],v=>[len(v[0],'危険'),len(v[1],'行動'),!(v[2].includes('前田道路'))&&'会社名を名乗る']],
+['5月','舗装の基礎と合材量','車道の構成は下から 路床・路盤・基層・表層。表層: 延長100m、幅6m、厚さ5cm、密度2.35t/㎥。',[['面積(㎡)'],['合材の量(t)'],['10t車の台数(最大積載量9.2t)']],v=>[!near(v[0],600,0)&&'面積 = 延長×幅',!near(v[1],70.5,.5)&&'量 = 面積×厚さ(m)×密度',!near(v[2],8,0)&&'台数は切り上げ']],
+['6月','測量実習(水準測量)','既知点の標高 10.000m。後視 1.450m。測点Aの前視 1.230m、測点Bの前視 1.675m。',[['器械高(m)'],['A点の標高(m)'],['B点の標高(m)']],v=>[!near(v[0],11.45,.0005)&&'器械高 = 既知点の標高+後視',!near(v[1],10.22,.0005)&&'A = 器械高-前視',!near(v[2],9.775,.0005)&&'B = 器械高-前視']],
+['7月','試験実習(品質管理)','基準密度 2.350g/㎤。コア3本の密度 2.280、2.261、2.299。合格は締固め度94%以上。',[['平均密度(小数3位)'],['締固め度(%、小数1位)'],['判定',['選択','合格','不合格']]],v=>[!near(v[0],2.28,.0011)&&'3本の平均を出す',!near(v[1],97,.1)&&'締固め度 = 現場密度÷基準密度×100',v[2]!=='合格'&&'基準と比べる']],
+['8月','現場実習(施工管理・写真管理)','切削オーバーレイの実習現場。朝8時、切削深さの設計は50mm。実測 48、53、57mm。',[['平均の深さ(mm、小数1位)'],['管理値45〜55mmを外れた点の数'],['黒板に書く内容(工事名・測点・実測値など)'],['外れた点への対応']],v=>[!near(v[0],52.7,.1)&&'平均を計算する',!near(v[1],1,0)&&'1点ずつ管理値と比べる',len(v[2],'黒板'),len(v[3],'対応')]],
+['9月','積算と原価(修了課題)','直接工事費 1,800,000円。諸経費30%。',[['諸経費(円)'],['見積金額(円)'],['研修で学び、配属先でやること']],v=>[!near(v[0],540000,0)&&'直接工事費×0.3',!near(v[1],2340000,0)&&'直接工事費+諸経費',len(v[2],'抱負',20)]]];
+let rest=false;
+window.train=function(msg){if(rest)return;const i=G.train||0,[m,t,info,F,check]=T[i];
+show(`<h3>研修 ${m}: ${t} (${i+1}/${T.length})</h3><p><small>茨城県土浦の研修センター</small></p><p>${info}</p>${msg?`<p><b>講師の指摘:</b><br>${msg}</p>`:''}${F.map(([l,o],k)=>`<label>${l}${o?`<select id="t${k}">${o.map(x=>`<option>${x}</option>`).join('')}</select>`:`<input id="t${k}" value="${esc((G.tv||[])[k]||'')}">`}</label>`).join('')}`,[['提出する',()=>{const v=F.map((_,k)=>$('t'+k).value);G.tv=v;const e=check(v).filter(Boolean);save();if(e.length)return train(e.join('<br>'));G.tv=null;G.train=i+1;score('品',2);score('安',2);save();hud();if(G.train>=T.length)toast('<p>研修を修了した。配属が発令される。</p>')}],['休憩する',()=>{rest=true;again.style.display='inline-block'}]])};
+const again=document.createElement('button');again.textContent='研修を続ける';again.style.cssText='display:none;width:auto;font-size:12px';again.onclick=()=>{rest=false;again.style.display='none'};$('hud').append(again);
+const p0=pc;pc=function(){p0();if((G.train||0)>=T.length)return;const b=document.createElement('button');b.textContent='新入社員研修を受ける';b.onclick=()=>{rest=false;train()};$('modal').prepend(b)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== 名前: 所長・職人は営業所ごと、工事名は所在地と工種から(人物と工事は架空) =====
+{document.title='前田道路 舗装施工管理シミュレーター(非公式)';
+const SEI=['山本','中村','小林','加藤','吉田','山田','佐々木','松本','井上','木村','清水','山口','森','池田','橋本','阿部','石川','藤田','前川','岡田','長谷川','村上','近藤','石井','後藤','坂本','遠藤','青木','西村','福田'];
+const names=()=>{if(!G.names||G.names.of!==G.office){const n=shuffle(SEI).slice(0,4);G.names={of:G.office,boss:n[0],crew:n.slice(1)};save()}return G.names};
+const PLACE={1:['市道','打換え'],3:['市道','排水性舗装'],4:['国道交差点','半たわみ性舗装'],9:['市道','ポットホール応急補修'],13:['橋梁','橋面舗装'],17:['国道','夜間舗装修繕']};
+function title(k){if(k.title)return k.title;const o=window.OFFICES[G.office],city=(o.a.match(/^.+?[市郡区]/)||[''])[0],no=1+Math.random()*30|0,i=k.i;
+const base=k.who?`${city}${k.who==='市役所'?`発注 市道${no}号線`:k.who==='学校の通路'?'内 学校通路':`内 ${k.who}`}`:`${city}${PLACE[i]?.[0]||'市道'}${no}号線`;
+return k.title=`令和8年度 ${base} ${PLACE[i]?.[1]||KJ[i][0]}工事`}
+const sh=show;show=function(h,b){const k=G.kj;if(k&&G.office!=null){const t=title(k);h=h.replace(`<h3>${KJ[k.i][0]}</h3>`,`<h3>${t}</h3>`)}sh(h,b)};
+const row=document.createElement('div');row.style.fontSize='11px';$('hud').append(row);
+setInterval(()=>{if(!G.name||G.office==null)return;const n=names();CHIEF.forEach(c=>c.n=n.boss+'所長');
+if(G.ai)G.ai.crew.forEach((c,i)=>c.n=n.crew[i]+['(ベテラン)','(中堅)','(新人)'][i]);
+row.textContent=`所長: ${n.boss}${G.kj?`　工事名: ${title(G.kj)}`:''}`},500)}
+</script>
+<script>
+// ===== 週間工程表・ヒヤリハット・セーブの控え =====
+{const rain=d=>{const h=Math.sin(d*91.7)*1000;return h-Math.floor(h)<.22};
+function plan7(){const k=G.kj,rest=k?KJ[k.i][1].slice(k.s):[];let n=0;
+const rows=[0,1,2,3,4,5,6].map(i=>{const d=G.day+i,wet=rain(d);let w='—';if(rest[n]){if(wet&&['prime','tack','shiki','color','hibi'].includes(rest[n]))w=`雨で順延(${ST[rest[n]][0]})`;else w=ST[rest[n++]][0]}return`<tr><td>${i?d+'日目':'今日'}</td><td>${wet?'雨':'晴れ'}</td><td>${w}</td></tr>`});
+show(`<h3>週間工程表</h3><p>${k?KJ[k.i][0]:'受注した工事はありません'}</p><table><tr><td>日</td><td>予報</td><td>予定(1日1工程の場合)</td></tr>${rows.join('')}</table>`,[['閉じる']])}
+function backup(){show('<h3>セーブの控え</h3><p>下の文字をすべてコピーしてメモに保存します。戻すときは、貼り付けて「読み込む」を押します。</p><textarea id="bk" rows="6"></textarea>',[['読み込む',()=>{try{const d=JSON.parse($('bk').value);if(!d.name||!d.v)throw 0;Object.assign(G,d);save();hud();toast('<p>控えを読み込んだ。</p>')}catch(e){toast('<p>読み込めない内容です。全部貼れているか確認してください。</p>')}}],['閉じる']]);$('bk').value=JSON.stringify(G)}
+const HY=['後退してきたダンプが、作業員のすぐ後ろで止まった','自転車が規制の内側に入ってきた','ローラーの前を作業員が横切った','掘削の端で足を踏み外しかけた','温度の高い合材が長靴にかかりそうになった'];
+const l0=AI.learn;AI.learn=function(t,ok){l0(t,ok);if(Math.random()<.15){G.hiyari=HY[Math.random()*HY.length|0];t.text+=`<p><b>ヒヤリハット発生:</b> ${G.hiyari}。次の作業の前に報告書を書く。</p>`}};
+function report(){show(`<h3>ヒヤリハット報告書</h3><p>${G.hiyari}</p><label>原因(なぜ起きたか)<textarea id="h1" rows="2"></textarea></label><label>再発防止策(誰が何をするか)<textarea id="h2" rows="2"></textarea></label>`,[['提出する',()=>{const a=$('h1').value,b=$('h2').value;spend(20);if(!a||window.kw(b,'防止策')){toast(`<p>${window.kw(b,'防止策')||'原因を書く'}</p>`);return report()}G.hiyariLog=[[G.day,G.hiyari,a,b],...(G.hiyariLog||[])].slice(0,20);G.hiyari=null;score('安',5);save();hud()}],['後で書く']])}
+const w0=work;work=function(){G.hiyari?report():w0()};$('act').onclick=()=>work();
+const p0=pc;pc=function(){p0();const add_=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;$('modal').prepend(b)};add_('セーブの控え・読み込み',backup);add_('週間工程表と天気予報',plan7)};$('pc').onclick=pc}
+</script>
+<script>
+// ===== カレンダー・給与明細・電話・一般車両 =====
+{const date=n=>{const d=new Date(2027,3,1);let c=1;while(c<n){d.setDate(d.getDate()+1);if(d.getDay()%6)c++}return d};
+const label=d=>`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})`;
+const row=document.createElement('div');row.style.fontSize='11px';$('hud').append(row);
+// 給与(金額は架空)
+const slip=p=>{const base=230000+G.rank*28000,ot=Math.round(p.h*base/160*1.25),tax=Math.round((base+ot)*.2);return`<h3>給与明細 ${p.m}月分</h3><table><tr><td>基本給</td><td>${base.toLocaleString()}円</td></tr><tr><td>時間外 ${p.h.toFixed(1)}h</td><td>${ot.toLocaleString()}円</td></tr><tr><td>税・社会保険(概算)</td><td>-${tax.toLocaleString()}円</td></tr><tr><td>差引支給額</td><td>${(base+ot-tax).toLocaleString()}円</td></tr></table><small>金額はすべて架空です</small>`};
+// 電話: [相手, 用件, 対応にかかる分]
+const CALL=[['合材工場','渋滞で2台目のダンプが30分遅れます',30],['監督員','午後に現場を見に行きます。出来形の記録を用意してください',20],['近隣の方','車を出したいので、10分後に通してください',15],['協力会社','明日の作業員が1人足りません',25],['本社の安全担当','他の現場で接触事故がありました。今日中に周知してください',15],['材料の業者','乳剤の納品が午後になります',10]];
+function phone(){const [who,what,min]=CALL[Math.random()*CALL.length|0];show(`<h3>電話: ${who}</h3><p>「${what}」</p><label>誰から・用件(メモ)<input id="c1"></label><label>どう対応するか<textarea id="c2" rows="2"></textarea></label>`,[['メモを残して対応する',()=>{const a=$('c1').value,b=$('c2').value,ok=a.length>=5&&b.length>=10;spend(min);score('信',ok?2:-2);G.calls=[[G.day,who,a,b],...(G.calls||[])].slice(0,30);save();hud();toast(`<p>${ok?'対応を記録した。':'メモが足りず、後で聞き直すことになった。'}</p>`)}],['手が離せないので出ない',()=>{score('信',-3);save();hud()}]])}
+let next_=G.min||0;
+setInterval(()=>{if(!G.name||G.office==null||(G.train||0)<6&&!G.ordDay)return;const d=date(G.day);row.textContent=`📅${label(d)}${d.getDay()===5?'　今日は金曜':''}`;
+if(busy||mode!=='walk')return;
+const m=d.getMonth()+1;if(G.payM==null){G.payM=m;G.payOt=G.ot||0}
+if(G.payM!==m){const p={m:G.payM,h:(G.payOt||0)/60};G.payM=m;G.payOt=0;G.slips=[p,...(G.slips||[])].slice(0,12);save();return show(slip(p),[['受け取る']])}
+G.payOt=Math.max(G.payOt||0,G.ot||0);
+if(G.callDay!==G.day){G.callDay=G.day;G.callAt=Math.random()<.6?560+Math.random()*420:null;save()}
+if(G.callAt&&G.min>=G.callAt){G.callAt=null;save();phone()}},1000);
+const p0=pc;pc=function(){p0();const add_=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;$('modal').prepend(b)};
+add_('電話の記録',()=>show('<h3>電話の記録</h3>'+((G.calls||[]).map(c=>`<p>${c[0]}日目 ${c[1]}<br><small>${esc(c[2])} / ${esc(c[3])}</small></p>`).join('')||'<p>記録なし</p>'),[['閉じる']]));
+add_('給与明細',()=>show((G.slips||[]).map(slip).join('')||'<h3>給与明細</h3><p>最初の給与は翌月に届きます。</p>',[['閉じる']]))};$('pc').onclick=pc}
+// 現場の横を通る一般車両(現場の手前で徐行)
+{const cars=[[0xd94f3d,0],[0x2457a7,45],[0xeeeeee,90]].map(([c,o])=>{const g=new THREE.Group();box(3.2,.9,1.6,c,0,.8,0,g);box(1.7,.8,1.5,0x9fc4d8,-.2,1.6,0,g);for(const x of[-1,1])for(const z of[-.8,.8])cyl(.35,.3,0x111111,x,.35,z,g).rotation.x=1.5708;S.add(g);return{g,x:-70+o}});
+(function drive(){for(const c of cars){c.x+=Math.abs(c.x-RX)<14?.06:.18;if(c.x>75)c.x=-75;c.g.position.set(c.x,0,-2.2)}requestAnimationFrame(drive)})()}
+</script>
+<style>#calc{position:fixed;right:10px;bottom:90px;z-index:30;display:none;width:220px;padding:12px;border-radius:14px;background:linear-gradient(160deg,#5b636b,#2b3035);box-shadow:0 8px 24px #0008,inset 0 1px 2px #fff6}
+#calc .sun{height:14px;width:90px;margin-left:auto;background:repeating-linear-gradient(90deg,#3a2430 0 21px,#999 21px 23px)}#calc .lcd{margin:8px 0;padding:6px;text-align:right;font:26px monospace;background:#b8c7a8;color:#1d2618;border:3px inset #888;overflow:hidden}
+#calc .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#calc button{margin:0;padding:10px 0;text-align:center;border:0;border-radius:6px;background:#eee;color:#111;box-shadow:0 3px 0 #0007;font-size:18px}#calc button.op{background:#f2b705}
+.tool{position:fixed;left:8px;z-index:31;width:auto;margin:0;padding:6px 10px;background:#1c2226;color:#fff}#opt{position:fixed;left:8px;bottom:250px;z-index:30;display:none;background:#1c2226;color:#fff;padding:10px}#opt input{touch-action:none}</style>
+<button class="tool" id="bc" style="bottom:200px">🖩 電卓</button><button class="tool" id="bo" style="bottom:160px">⚙ 視点・操作</button>
+<div id="calc"><div class="sun"></div><div class="lcd" id="lcd">0</div><div class="keys" id="keys"></div></div>
+<div id="opt"><label><input type="checkbox" id="o1" style="width:auto"> 1人称視点</label><br>視点の感度<br><input type="range" id="o2" min=".3" max="3" step=".1"><br>移動の速さ<br><input type="range" id="o3" min=".3" max="2" step=".1"></div>
+<script>
+// ===== 電卓 =====
+{let e='';'C ⌫ ( ) 7 8 9 ÷ 4 5 6 × 1 2 3 - 0 . = +'.split(' ').forEach(k=>{const b=document.createElement('button');b.textContent=k;if('÷×-+='.includes(k))b.className='op';b.onclick=()=>{if(k==='C')e='';else if(k==='⌫')e=e.slice(0,-1);else if(k==='='){const x=e.replace(/×/g,'*').replace(/÷/g,'/');try{e=/^[\d+\-*/.()]+$/.test(x)?String(Math.round(Function('return '+x)()*1000)/1000):''}catch(_){e='エラー'}}else e=(e==='エラー'?'':e)+k;$('lcd').textContent=e||'0'};$('keys').append(b)});
+const flip=id=>$(id).style.display=$(id).style.display==='block'?'none':'block';$('bc').onclick=()=>flip('calc');$('bo').onclick=()=>flip('opt')}
+// ===== 必要な用語で判定(字数は問わない) =====
+const TERMS=[[/危険|ヒヤリ/,['接触','転落','挟まれ','転倒','熱中','やけど','巻き込']],[/対策|防止|行動|立入/,['誘導','合図','確認','立入禁止','配置','周知','休憩']],[/本文/,['舗装','工事']],[/手順/,['切削','掘削','転圧','敷均し','舗設']],[/品質/,['温度','密度','厚さ','締固め']],[/黒板/,['工事名','測点']]];
+window.kw=(v,l)=>{const t=(TERMS.find(x=>x[0].test(l))||[0,['確認','報告','連絡','調整','周知','撤去','清掃','修理','停止','配置','実施']])[1];return t.some(w=>(v||'').includes(w))?null:`${l}: 次の用語のどれかを入れる → ${t.join('・')}`};
+// ===== 1人称視点 =====
+{let c={on:true,sens:1,move:1};try{Object.assign(c,JSON.parse(localStorage.getItem('fp')))}catch(e){}
+window.FP={yaw:0,pitch:-.05,move:c.on?c.move*.7:1,on:c.on};
+const set=()=>{c={on:$('o1').checked,sens:+$('o2').value,move:+$('o3').value};FP.on=c.on;FP.move=c.on?c.move*.7:c.move;if(!c.on)FP.yaw=0;try{localStorage.setItem('fp',JSON.stringify(c))}catch(e){}};
+$('o1').checked=c.on;$('o2').value=c.sens;$('o3').value=c.move;['o1','o2','o3'].forEach(i=>$(i).oninput=set);
+let p=null;R.domElement.style.touchAction='none';R.domElement.addEventListener('pointerdown',e=>p={id:e.pointerId,x:e.clientX,y:e.clientY});
+addEventListener('pointermove',e=>{if(!p||e.pointerId!==p.id||!FP.on)return;FP.yaw-=(e.clientX-p.x)*.005*c.sens;FP.pitch=Math.max(-.7,Math.min(.5,FP.pitch-(e.clientY-p.y)*.004*c.sens));p.x=e.clientX;p.y=e.clientY});
+addEventListener('pointerup',e=>{if(p&&e.pointerId===p.id)p=null});addEventListener('pointercancel',()=>p=null);
+const r0=R.render.bind(R);R.render=(sc,cam)=>{me.visible=!FP.on;if(FP.on){const h=mode==='drive'?3.4:2.3,q=me.position;cam.position.set(q.x,h,q.z);cam.lookAt(q.x-Math.sin(FP.yaw),h+Math.tan(FP.pitch),q.z-Math.cos(FP.yaw))}r0(sc,cam)}}
+// ===== 次にやることの案内 =====
+{const g=document.createElement('div');g.style.cssText='font-size:13px;font-weight:700;background:#f2b705;color:#111;padding:2px 6px';$('hud').prepend(g);
+setInterval(()=>{const q=G.name&&G.plan&&mode==='walk'&&cur();if(mode==='drive'){g.textContent='黄色い範囲をむらなく走る。緑になれば規定回数';return}if(!q){g.textContent='';return}const s=spot[q.at],dx=s[0]-me.position.x,dz=s[1]-me.position.z,d=Math.round(Math.hypot(dx,dz));
+let a=Math.atan2(-dx,-dz)-(FP.on?FP.yaw:0);const arrow=['↑','↖','←','↙','↓','↘','→','↗'][((Math.round(a/(Math.PI/4))%8)+8)%8];
+g.textContent=d<5?`▶ 到着。下のボタンで「${q.n}」`:`${arrow} ${d}m先「${s[2]}」で ${q.n}`},200)}
+// ===== ローラーの運転 =====
+{let D=null;const stop=document.createElement('button');stop.textContent='運転を終える';stop.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:30px;z-index:30;width:auto;display:none;background:#f2b705;color:#111';document.body.append(stop);
+window.drive=(need,done)=>{$('modal').style.display='none';busy=false;const back=me.position.clone?me.position.clone():{x:me.position.x,y:0,z:me.position.z};
+const cells=[];for(let i=0;i<4;i++)for(let j=0;j<8;j++){const x=RX-4.5+i*3,z=RZ-10+j*3;cells.push({x,z,n:0,in:false,m:box(2.8,.05,2.8,0xf2b705,x,.25,z)})}
+D={cells,need,done,back,t:performance.now()};mode='drive';FP.yaw=Math.PI;me.position.set(RX-4.5,0,RZ-13);stop.style.display='block'};
+stop.onclick=()=>{const d=D;D=null;stop.style.display='none';mode='walk';d.cells.forEach(c=>S.remove(c.m));me.position.set(d.back.x,0,d.back.z);const cover=d.cells.filter(c=>c.n>0).length/d.cells.length,avg=d.cells.reduce((a,c)=>a+c.n,0)/d.cells.length;spend(Math.round(20+(performance.now()-d.t)/1000));d.done(Math.max(1,Math.min(12,Math.round(avg))),cover)};
+(function f(){if(D)for(const c of D.cells){const on=Math.abs(me.position.x-c.x)<1.5&&Math.abs(me.position.z-c.z)<1.5;if(on&&!c.in){c.n++;c.m.material.color.setHex(c.n>=D.need?0x2f9d5f:0xc98a1a)}c.in=on}requestAnimationFrame(f)})()}
+</script>
+<script>
+// ===== 工事車両(工種ごとの実車の形と並び。舗装は+z方向へ進む) =====
+{const Y=0xf2b705,K=0x17191c,M=0x777d84,W=0xeeeeee;
+const grp=()=>{const g=new THREE.Group();g.visible=false;S.add(g);return g};
+const tire=(g,r,w,x,z,c=K)=>{cyl(r,w,c,x,r,z,g).rotation.z=Math.PI/2};
+const tracks=(g,x,z,l)=>{for(const s of[-x,x]){box(.55,.8,l,K,s,.4,z,g);for(const e of[-l/2,l/2])tire(g,.4,.57,s,z+e)}};
+const cab=(g,x,y,z)=>{box(1.3,1.3,1.3,0x8fc3dd,x,y,z,g);box(1.45,.15,1.45,K,x,y+.75,z,g)};
+const V={};
+let g=V['ダンプトラック']=grp();box(2.3,.3,5.4,K,0,.9,0,g);box(2.4,1.5,1.6,0x2457a7,0,1.8,2,g);box(2.2,.6,.1,0x8fc3dd,0,2.1,2.82,g);box(2.5,1,3.4,M,0,1.65,-.8,g);box(2.2,.3,3.1,K,0,2.2,-.8,g);for(const x of[-1.1,1.1])for(const z of[2,-.9,-2.1])tire(g,.55,.45,x,z);
+g=V['アスファルトフィニッシャ']=grp();tracks(g,1.25,0,3.2);box(2.3,.8,2,Y,0,1.3,-.4,g);for(const s of[-1,1])box(.2,.9,1.8,Y,s*1.45,1.3,1.8,g).rotation.z=-s*.3;box(2.4,.3,1.8,K,0,1,1.8,g);box(1.8,.15,1.2,M,0,2.3,-.8,g);box(.3,.5,.3,K,.5,2.6,-.8,g);box(3.6,.3,.3,K,0,.85,-1.9,g);box(4.4,.45,.6,M,0,.35,-2.5,g);
+g=V['マカダムローラ']=grp();tire(g,.85,2,0,1.7,M);for(const x of[-1.15,1.15])tire(g,1,.7,x,-1.3,M);box(1.5,.8,3.4,Y,0,1.9,0,g);cab(g,0,3,-.7);
+g=V['タイヤローラ']=grp();for(let i=0;i<4;i++){tire(g,.55,.5,-1.05+i*.7,1.5);tire(g,.55,.5,-.9+i*.7,-1.5)}box(3,1,4,Y,0,1.6,0,g);cab(g,0,2.8,-.5);
+g=V['振動ローラ']=grp();for(const z of[-1.3,1.3])tire(g,.75,1.9,0,z,M);box(1.7,.8,2.6,Y,0,1.7,0,g);cab(g,0,2.8,0);
+g=V['路面切削機']=grp();for(const z of[-2,2])tracks(g,1.3,z,1);box(2.6,1.3,5,0xe8862a,0,1.5,0,g);tire(g,.55,2.3,0,0,M);box(1.6,.15,.8,K,0,2.6,-.8,g);box(.8,.25,4.2,K,0,2.8,4.2,g).rotation.x=-.22;
+g=V['バックホウ']=grp();tracks(g,1.1,0,3.4);const top=new THREE.Group();g.add(top);box(2.4,1,2.6,Y,0,1.4,-.4,top);box(2.4,.8,.5,K,0,1.4,-1.9,top);cab(top,-.65,2.5,.1);const arm=new THREE.Group();arm.position.set(.5,1.6,.8);top.add(arm);box(.4,.4,3,Y,0,1,1.1,arm).rotation.x=-.55;box(.3,2.6,.3,Y,0,.6,2.6,arm).rotation.x=-.2;box(1,.6,.7,K,0,-.8,2.7,arm);
+g=V['モーターグレーダ']=grp();box(.4,.4,5.4,Y,0,1.9,1,g);box(1.8,1.2,2.4,Y,0,1.6,-2,g);cab(g,0,2.8,-.7);box(3.8,.7,.2,M,0,.6,.9,g).rotation.y=.5;for(const x of[-1,1])for(const z of[3.6,-1.5,-2.8])tire(g,.6,.4,x,z);
+const truck=(n,c)=>{const g=V[n]=grp();box(2.2,.3,5,K,0,.9,0,g);box(2.3,1.5,1.5,c,0,1.8,1.9,g);for(const x of[-1,1])for(const z of[1.9,-.9,-1.9])tire(g,.55,.45,x,z);return g};
+g=truck('ディストリビュータ',W);const tank=cyl(.95,3,M,0,2,-.8,g);tank.rotation.x=Math.PI/2;box(3.6,.12,.12,K,0,.6,-2.8,g);
+g=truck('路面清掃車',Y);box(2.3,1.7,3,0x2e8b57,0,2,-.8,g);for(const x of[-1.3,1.3])cyl(.6,.2,0x8a6a45,x,.15,.6,g);
+g=truck('コンクリートミキサ車',0x2457a7);const dr=cyl(1.1,3,W,0,2.3,-.9,g);dr.rotation.x=1.3;
+g=V['ロードスタビライザ']=grp();for(const x of[-1.2,1.2])for(const z of[-1.8,1.8])tire(g,.8,.6,x,z);box(2.6,1.2,4.6,Y,0,1.8,0,g);box(2.8,.6,1.2,K,0,.8,0,g);cab(g,0,3,1);
+g=truck('散水車',W);const wt=cyl(1,3,0x3f8fd0,0,2,-.8,g);wt.rotation.x=Math.PI/2;box(3,.1,.1,K,0,.6,-2.7,g);
+g=truck('グラウトミキサ車',0x8a3b2f);cyl(.8,1.6,M,0,2,-.3,g);cyl(.8,1.6,M,0,2,-2,g);
+g=V['ハンドガイドローラ']=grp();for(const z of[-.45,.45])tire(g,.35,.9,0,z,M);box(.8,.5,1,Y,0,.9,0,g);box(.1,.9,.1,K,0,1.4,-.9,g).rotation.x=-.6;
+g=V['コンクリートカッタ']=grp();box(.7,.5,1.1,Y,0,.8,0,g);tire(g,.45,.08,.45,.5,M);tire(g,.2,.7,0,-.4);
+g=V['シール材注入機']=grp();cyl(.5,.9,K,0,.9,0,g);for(const x of[-.55,.55])tire(g,.3,.15,x,0);box(.08,.08,1.4,M,0,1.2,-1,g);
+g=V['振動コンパクタ']=grp();box(.9,.2,1,M,0,.1,0,g);box(.6,.5,.6,Y,0,.5,0,g);box(.1,1.2,.1,K,0,1.1,-.7,g).rotation.x=-.5;
+// [車両名, x, z, 往復幅]
+const SET={sessaku:[['路面切削機',0,0,2],['ダンプトラック',0,8,2],['路面清掃車',0,-9,3]],kussaku:[['バックホウ',-2,0,0],['ダンプトラック',2,7,0]],dansa:[['バックホウ',-2,0,0],['振動コンパクタ',2,3,2]],
+rosho:[['バックホウ',-2,7,0],['振動ローラ',1,-4,6]],roban:[['ダンプトラック',-2,13,0],['モーターグレーダ',-1,5,4],['マカダムローラ',2,-3,3],['タイヤローラ',0,-10,3]],saisei:[['ロードスタビライザ',0,4,4],['モーターグレーダ',0,-5,3],['タイヤローラ',0,-12,2]],tack:[['ディストリビュータ',0,0,9]],milk:[['グラウトミキサ車',0,0,6]],ana:[['ダンプトラック',1,6,0],['振動コンパクタ',0,0,1]],hibi:[['シール材注入機',0,0,7]],yojo:[['散水車',3,0,8]],prime:[['ディストリビュータ',0,0,9]],
+shiki:[['アスファルトフィニッシャ',0,2,1],['ダンプトラック',0,8.2,1],['マカダムローラ',0,-7,4]],ten:[['マカダムローラ',-2,2,8],['タイヤローラ',2,-2,8]],con:[['コンクリートミキサ車',0,6,1],['振動コンパクタ',1,-2,2]],meji:[['振動コンパクタ',0,0,6]],color:[]};
+const lb=document.createElement('div');lb.style.fontSize='11px';$('hud').append(lb);
+(function run(t){t=t||0;const k=G.kj,key=k?KJ[k.i][1][k.s]:'',nm=k?KJ[k.i][0]:'';let set=window.opOn?[]:SET[key]||[];if(/歩道|マンホール/.test(nm)&&['shiki','ten','roban'].includes(key))set=[[nm[0]==='歩'?'ハンドガイドローラ':'振動コンパクタ',0,0,4],['ダンプトラック',1,8,0]];if(key==='kussaku'&&set.length&&!KJ[k.i][1].includes('sokuryo'))set=[...set,['コンクリートカッタ',3,-6,3]];for(const n in V)V[n].visible=false;
+for(const[n,x,z,a]of set){const v=V[n];v.visible=true;v.position.set(RX+x,0,RZ+z+Math.sin(t/2600)*a)}
+if(mode==='drive'&&set.length){const v=V[key==='roban'?'タイヤローラ':'マカダムローラ'];v.visible=true;v.position.set(me.position.x,0,me.position.z)}
+roller.visible=mode==='roll';top.rotation.y=Math.sin(t/2200)*.7;arm.rotation.x=Math.sin(t/800)*.2;
+const s=set.length?'稼働中: '+set.map(v=>v[0]).join('・'):'';if(lb.textContent!==s)lb.textContent=s;requestAnimationFrame(run)})()}
+
+// ===== 飲み会・支店会議後の日常・突発の出来事 =====
+{const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),nv=id=>+($(id).value||'').normalize('NFKC').replace(/[,円台分]/g,'');
+const inp=(id,l)=>`<label>${l}<input id="${id}" inputmode="numeric"></label>`;
+const end=(t,h,f)=>{save();hud();show(`<h3>${t}</h3><p>${h}</p>`,[['次へ',f]])};
+const mix=a=>[...a].sort(()=>Math.random()-.5);
+function party(done){const name=pick(['工事課の打ち上げ','支店の忘年会','協力会社との懇親会','新人の歓迎会','所長の慰労会']),n=R(6,14),total=R(5,9)*n*1000+R(1,9)*300,boss=R(1,3)*5000;
+G.wallet??=30000;const month=Math.floor(G.day/20);if(G.payM!==month){G.payM=month;G.wallet+=30000}
+const fee=Math.ceil((total-boss)/(n-1)/500)*500;
+show(`<h3>昨日の退勤後: ${name}</h3><p>あなたが幹事。会計は${total.toLocaleString()}円。所長が${boss.toLocaleString()}円出してくれた。残りを所長以外の${n-1}人で割る(500円単位に切り上げ)。</p>${inp('p1','1人の会費(円)')}`,[['集金する',()=>{const ok=nv('p1')===fee;score('信',ok?3:-4);G.wallet-=fee;seat(ok?'集金はぴったり。':`計算違いで集め直した。正しくは${fee.toLocaleString()}円。`)}],['欠席する',()=>{G.hp=cl((G.hp??80)+10);score('信',-2);end('欠席した','早く寝て体は楽になった。職場の話には入れなかった。',done)}]]);
+function seat(msg){let round=0,cups=0;const heard=[];
+const WHO=[['所長','「来月は支店会議で数字を詰められるぞ。管理表は見ておけ」'],['職長の源さん','「合材は朝一の便を押さえろ。昼は混む」'],['事務の田中さん','「日報の抜け、月末にまとめて返ってくるよ」'],['若手の後輩','「実は段取りが分からなくて困ってます」'],['協力会社の社長','「単価の話は酒の席じゃなく書面でな」']];
+const turn=()=>{if(round===3)return morning();show(`<h3>${name} ${19+round}時台</h3><p>${round?heard[heard.length-1]:msg}</p><label>誰の席へ行く<select id="s1">${WHO.map((w,i)=>`<option value="${i}">${w[0]}</option>`).join('')}</select></label><label>飲むもの<select id="s2"><option value="0">ウーロン茶</option><option value="1">ビール1杯</option><option value="3">勧められるまま日本酒</option></select></label>`,[['移る',()=>{const w=WHO[+$('s1').value],d=+$('s2').value;cups+=d;const seen=heard.some(h=>h.startsWith(w[0]));heard.push(w[0]+w[1]);if(!seen)score('信',2);round++;turn()}],['ここで帰る',morning]])};
+const morning=()=>{const bad=cups>=4;G.hp=cl((G.hp??80)-round*3-cups*3);if(bad){score('安',-10);spend(120)}
+end('翌朝のアルコールチェック',bad?'基準超え。運転できず、段取りが2時間遅れた。所長に報告した。':'0.00mg。いつも通り出発できる。',done)};turn()}}
+const b0=brief;brief=function(){if(G.name&&G.day>2&&G.day%6===3&&G.partyDay!==G.day){G.partyDay=G.day;return party(()=>brief())}b0()};
+
+const EV=[
+()=>{const bad=['誘導員がいない場所でダンプが後退','作業員があご紐を外している','バックホウの旋回範囲に立入り','歩行者通路が資材でふさがれている'],ok=['規制看板が予告位置にある','消火器が所定の場所にある','作業主任者名を掲示している','休憩所に飲料水がある'];const l=mix([...mix(bad).slice(0,R(1,3)),...mix(ok).slice(0,3)]);
+show(`<h3>本社の安全パトロール</h3><p>現場を見回し、是正が必要なものだけ印を付ける。</p>${l.map((x,i)=>`<label class="ck"><input type="checkbox" id="h${i}" style="width:auto"> ${x}</label>`).join('')}`,[['是正を指示する',()=>{const miss=l.filter((x,i)=>bad.includes(x)!==$('h'+i).checked).length;spend(30);score('安',miss?-3*miss:6);end('講評',miss?`見落としや誤りが${miss}件。`:'指摘なし。',null)}]])},
+()=>{const a=R(3,12)*100,t=pick([4,5]),w=a*t/100*2.35,d=Math.ceil(w/9.2);show(`<h3>急ぎ: ダンプの手配</h3><p>舗装面積${a}㎡、厚さ${t}cm、密度2.35t/㎥。10t車(最大積載9.2t)は何台分?</p>${inp('q','台数')}`,[['合材工場へ電話',()=>{const v=nv('q');spend(15);score('原',v===d?6:-6);end('手配結果',v===d?`${d}台分でぴったり。`:v<d?`足りない。必要は${d}台分(${w.toFixed(1)}t)。`:`余って処分費が出た。必要は${d}台分。`,null)}]])},
+()=>{const tel='0895-'+R(20,69)+'-'+R(1000,9999),h=R(13,16);show(`<h3>電話</h3><p>「水道の立会いは${h}時。折り返しは ${tel} へ」</p><p>メモを取ったら切る。</p>`,[['電話を切る',()=>show(`<h3>伝言</h3>${inp('t1','立会いは何時')}${inp('t2','番号の下4桁')}`,[['課長に伝える',()=>{const ok=nv('t1')===h&&nv('t2')===+tel.slice(-4);score('信',ok?5:-6);end('伝言',ok?'正確に伝わった。':`違う。${h}時、${tel}だった。`,null)}]])]])},
+()=>{let p=0,d=1,id;const goal=R(70,88);show(`<h3>ダンプの後退誘導</h3><p>フィニッシャの手前(印の位置)で笛を吹いて止める。</p><div style="position:relative;height:36px;background:#ddd"><i style="position:absolute;left:${goal}%;width:6%;height:100%;background:#2f7d4f"></i><b id="bar" style="position:absolute;height:100%;width:5%;background:#2457a7"></b></div>`,[['ピッ!(停止)',()=>{clearInterval(id);const ok=p>=goal-4&&p<=goal+4;spend(5);score('安',ok?5:-8);end('誘導',ok?'静かに寄せて、合材を受け渡せた。':p<goal?'手前すぎてホッパに届かない。':'行き過ぎてフィニッシャに接触しかけた。ヒヤリハットだ。',null)}]]);id=setInterval(()=>{p+=1.4;if(p>95)p=0;const b=$('bar');b?b.style.left=p+'%':clearInterval(id)},40)},
+()=>{const A=['着手前','路盤の出来形','乳剤散布','敷均し温度','転圧','完成'];let got=[];const l=mix(A);show(`<h3>工事写真の整理</h3><p>施工の順に番号を入れる(1〜6)。</p>${l.map((x,i)=>inp('o'+i,x)).join('')}`,[['提出する',()=>{const miss=l.filter((x,i)=>nv('o'+i)!==A.indexOf(x)+1).length;spend(25);score('品',miss?-miss:6);end('写真帳',miss?`${miss}枚の順番が違い、監督員から差し戻し。`:'一度で受理された。',null)}]])},
+()=>{const w=R(28,34),hot=w>=31;show(`<h3>暑さ指数の確認</h3><p>WBGT ${w}℃${winter()?'(舗装面の照り返し測定)':''}。職人は「まだやれる」と言っている。</p><label>次の休憩までの作業時間(分)<input id="q" inputmode="numeric"></label><label>対応<input id="memo"></label>`,[['指示する',()=>{const m=nv('q'),ok=m>0&&m<=(hot?30:60)&&/水|塩|休|日陰|空調/.test($('memo').value);score('安',ok?6:-7);end('体調管理',ok?'全員無事に作業を終えた。':'1人がふらついた。短い作業時間と、水分・塩分・休憩の指示が必要だった。',null)}]])}];
+// 自由記述の対応(状況|対応に必要な言葉|手本)
+`近所の人「家の壁にひびが入った。工事のせいだ」|調査|写真|確認|事前の家屋調査と現状の写真を確認し、所長に報告して一緒に訪問する
+掘削中にガス臭がする|停止|中止|避難|作業を停止し、火気を止めて避難させ、ガス会社へ連絡する
+職人が重機に足を挟まれた|119|救急|止め、119番の救急要請と救護、所長へ連絡する
+発注者「ついでにそこの駐車場も舗装して」|書面|協議|指示|指示書などの書面をもらい、数量と金額を協議する
+合材ダンプが事故渋滞で1時間来ない|温度|継目|工場|工場に到着予定を確認し、継目を作って待ち、合材温度を管理する
+急な夕立。敷均しの途中だ|中止|中断|協議|敷均しを中止し、温度を測って監督員と協議する
+新人が泣きそうな顔で黙っている|話|聞|手を止めて別の場所で話を聞く
+協力会社の職長が職人を怒鳴っている|話|止|所長|いったん止めて話を聞き、所長にも共有する
+商店主「前が通れないと客が来ない」|通路|歩行|時間|歩行者通路を確保し、作業時間を相談して案内を出す
+通学の子どもが規制内に入ってきた|停止|止め|誘導|重機を止め、誘導して安全な通路へ案内する
+出来形の厚さが規格値を2mm割った|報告|正直|隠さず監督員に報告し、手直し方法を協議する
+舗装の下から古いコンクリート基礎が出た|写真|協議|写真と寸法を記録し、監督員と協議する
+ローラーから油が漏れて路面に広がった|停止|吸着|回収|機械を停止し、吸着マットで回収して汚れた合材を取り除く
+事務所に記者から工事の問い合わせ|所長|広報|支店|自分で答えず、所長と支店の広報へ引き継ぐ
+日曜に現場のコーンが倒れたと通報|現場|確認|すぐ現場を確認して直し、記録して報告する
+下請けが予定外の孫請けを連れてきた|書類|体制|確認|作業前に施工体制の書類を確認し、未提出なら入場させない
+測量の杭が誰かに抜かれていた|基準|再測|測量|基準点から再測して復元し、記録する
+夜間工事で住民から騒音の苦情電話|謝|時間|お詫びし、大きな音の作業の時間をずらす
+先輩が点検表をまとめて後で書けと言う|その日|毎日|できません|実施|実施していない記録はできないと伝え、その日のうちに点検して書く
+作業員の車が近くの店に無断駐車|移動|謝|すぐ移動させて店に謝り、駐車場所を周知する`.split('\n').forEach(r=>{const a=r.split('|'),model=a.pop(),[q,...w]=a;EV.push(()=>show(`<h3>突発: 対応を指示</h3><p>${q}</p><label>あなたの指示<textarea id="memo" rows="3"></textarea></label>`,[['指示する',()=>{const ok=w.some(x=>$('memo').value.includes(x));spend(ok?20:60);score('信',ok?5:-5);end(ok?'収まった':'こじれた',`手本: ${model}`,null)}]]))});
+// 現場の計算(数字は毎回変わる)[題, 作る関数→[文, 答え, 許容差]]
+[['合材の数量',()=>{const a=R(2,30)*50,t=pick([3,4,5]);return[`${a}㎡を厚さ${t}cm、密度2.35で舗装。合材は何t?`,a*t/100*2.35,1]}],
+['乳剤の量',()=>{const a=R(2,20)*100,r=pick([.4,1.2]);return[`${a}㎡に${r}L/㎡で散布。何L?`,a*r,1]}],
+['路盤材の数量',()=>{const a=R(2,20)*50,t=pick([10,15,20]);return[`${a}㎡に仕上がり厚${t}cm。締固め後の体積は何㎥?`,a*t/100,.5]}],
+['掘削土の運搬',()=>{const v=R(10,60),k=1.2;return[`地山${v}㎥、ほぐし率${k}。5㎥積みダンプで何台分?`,Math.ceil(v*k/5),0]}],
+['横断勾配',()=>{const w=pick([3,4,5,6]),g=pick([1.5,2]);return[`幅${w}mで勾配${g}%。高さの差は何mm?`,w*g*10,0]}],
+['散布時間',()=>{const t=R(3,12)*10,h=pick([20,30,40]);return[`合材${t}t、敷均し能力は毎時${h}t。何分かかる?`,t/h*60,2]}],
+['労務費',()=>{const n=R(3,9),y=R(18,26)*1000;return[`日当${y}円の作業員${n}人が5日。合計は何円?`,n*y*5,0]}],
+['利益率',()=>{const s=R(20,90)*100000,c=s*pick([.82,.85,.9]);return[`受注${s}円、原価${c}円。利益率は何%?`,(s-c)/s*100,.5]}],
+['締固め度',()=>{const k=2.35,m=pick([2.21,2.26,2.31]);return[`基準密度${k}、現場密度${m}。締固め度は何%?(小数1桁)`,m/k*100,.2]}],
+['工期の残り',()=>{const r=R(6,30)*100,d=pick([150,200,300]);return[`残り${r}㎡、1日${d}㎡施工。あと何日?`,Math.ceil(r/d),0]}]
+].forEach(([t,f])=>EV.push(()=>{const[q,a,tol]=f();show(`<h3>${t}</h3><p>${q}</p><label>答え<input id="q" inputmode="decimal"></label>`,[['報告する',()=>{const ok=$('q').value!==''&&Math.abs(nv('q')-a)<=tol+1e-6;spend(ok?15:45);score('原',ok?5:-5);end(t,ok?'合っている。':`違う。正しくは ${Math.round(a*10)/10}。`,null)}]])}));
+// 点検(場所が毎回違う)[場所, 危険, 正常]
+[['資材置き場',['燃料缶のそばで喫煙','乳剤の缶のふたが開いたまま','重ねたブロックが傾いている'],['消火器が置いてある','保管物の表示がある','通路が空いている']],
+['重機まわり',['エンジンをかけたまま無人','用途外で荷を吊っている','立入禁止の表示がない'],['輪止めをしている','有資格者が運転している','誘導員が合図している']],
+['夜間の現場',['照明が作業帯に届いていない','反射ベストを着ていない作業員','矢印板が消灯している'],['予告看板が点灯している','交通誘導員が配置されている','休憩車両が規制内の安全な位置']],
+['営業所の倉庫',['通路にホースが散乱','棚の上段に重い工具','電源タップがたこ足'],['保護具が揃っている','点検済みの表示がある','救急箱がある']],
+['夏の現場',['水分の置き場がない','一人だけ離れて長時間作業','体調確認をしていない'],['日陰の休憩所がある','塩分タブレットがある','WBGT計を掲示']]
+].forEach(([n,bad,ok])=>EV.push(()=>{const l=mix([...mix(bad).slice(0,R(1,3)),...mix(ok).slice(0,3)]);show(`<h3>巡視: ${n}</h3><p>直すべきものに印。</p>${l.map((x,i)=>`<label class="ck"><input type="checkbox" id="h${i}" style="width:auto"> ${x}</label>`).join('')}`,[['記録する',()=>{const m=l.filter((x,i)=>bad.includes(x)!==$('h'+i).checked).length;spend(20);score('安',m?-3*m:5);end('巡視結果',m?`判断違いが${m}件。`:'見落としなし。',null)}]])}));
+setInterval(()=>{const slot=G.day*2+(G.min>=840?1:0);if(!G.name||busy||mode!=='walk'||G.ev===slot||!(G.min>=540)||$('pc').style.display==='block'||$('xl').style.display==='block')return;
+G.ev=slot;if(!G.deck2?.length)G.deck2=mix(EV.map((_,i)=>i));EV[G.deck2.pop()]();save()},4000)}
+</script>
+<style>#opui{position:fixed;inset:0;z-index:35;display:none;pointer-events:none;color:#fff;touch-action:none}#opui *{pointer-events:auto;user-select:none;-webkit-user-select:none}
+.pad{position:absolute;bottom:20px;width:130px;height:130px;border-radius:50%;background:#0006;border:2px solid #fff8;touch-action:none;font-size:11px;text-align:center;white-space:pre-line}.pad i{position:absolute;left:45px;top:45px;width:40px;height:40px;border-radius:50%;background:#222;border:3px solid #f2b705;pointer-events:none}
+#opbar{position:absolute;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px}#opbar button{width:auto;margin:0;padding:8px 10px;background:#1c2226;color:#fff}#opmsg{width:100%;background:#000a;padding:6px;font-size:13px}
+#opgo{position:fixed;left:8px;bottom:290px;z-index:31;width:auto;display:none;padding:8px 10px;background:#f2b705;color:#111}</style>
+<button id="opgo">🚜 重機に乗る</button>
+<div id="opui"><div id="opbar"></div><div class="pad" id="pl" style="left:14px"><i></i></div><div class="pad" id="pr" style="right:14px"><i></i></div></div>
+<script>
+// ===== 重機の自分運転(運転席視点) =====
+{const Y=0xf2b705,K=0x17191c,M=0x8d9499,G1=0x333a40;
+const grp=(p,x=0,y=0,z=0)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g};
+const roll=(g,r,w,x,y,z,c)=>{const m=cyl(r,w,c,x,y,z,g);m.rotation.z=Math.PI/2;return m};
+const cam=new THREE.PerspectiveCamera(70,1,.05,500);cam.rotation.order='YXZ';
+const frame=(g,x,y,z,w,d)=>{for(const a of[-w/2,w/2])for(const b of[-d/2,d/2])box(.07,1.7,.07,K,x+a,y,z+b,g);box(w+.15,.1,d+.15,Y,x,y+.9,z,g);box(.5,.12,.5,K,x,y-.6,z-.25,g);box(.5,.6,.1,K,x,y-.25,z-.52,g)};
+// ローラ
+const RL=grp(S);RL.visible=false;const drums=[];
+for(const z of[-1.6,1.6]){const d=grp(RL,0,.85,z);roll(d,.85,2.1,0,0,0,M);for(let i=0;i<8;i++){const a=i*Math.PI/4;box(2.12,.04,.04,0x6d7378,0,Math.cos(a)*.86,Math.sin(a)*.86,d)}drums.push(d);for(const x of[-1.15,1.15])box(.15,.5,1.4,Y,x,1.15,z,RL);box(2.3,.08,.1,K,0,1.45,z+(z>0?-.8:.8),RL)}
+box(2.2,.5,3,Y,0,1.95,0,RL);box(1.8,.45,.9,Y,0,2.35,1.35,RL);box(1.8,.55,.7,0xd99f00,0,2.4,-1.45,RL);cyl(.14,.2,0xff7a00,.7,4.4,0,RL);frame(RL,0,3.3,-.1,1.6,1.4);
+box(1.1,.25,.15,G1,0,2.75,.55,RL);const wheel=grp(RL,0,3,.45);wheel.rotation.x=-.5;wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.22,.025,8,20),new THREE.MeshLambertMaterial({color:K})));box(.42,.03,.03,K,0,0,0,wheel);const fr=grp(RL,-.55,2.7,.2);box(.05,.45,.05,M,0,.2,0,fr);box(.12,.12,.12,K,0,.45,0,fr);
+// バックホウ
+const EX=grp(S);EX.visible=false;
+for(const x of[-1.15,1.15]){box(.55,.5,3.6,G1,x,.45,0,EX);for(const z of[-1.8,1.8])roll(EX,.4,.56,x,.42,z,K);for(let i=0;i<13;i++)for(const y of[.06,.82])box(.6,.07,.16,K,x,y,-1.8+i*.3,EX)}
+box(1.9,.3,1.6,G1,0,.7,0,EX);const up=grp(EX);box(2.5,.25,3,Y,0,1.05,-.3,up);box(2.5,.9,1,Y,0,1.6,-1.7,up);box(.9,.8,1.6,Y,-.8,1.55,-.3,up);cyl(.08,.5,K,-.9,2.3,-1,up);cyl(.12,.15,0xff7a00,.6,3.75,-.4,up);frame(up,.6,2.6,.1,1,1.6);
+const lev=[.3,.9].map(x=>{const l=grp(up,x,1.9,.55);box(.04,.5,.04,M,0,.25,0,l);box(.1,.14,.1,K,0,.52,0,l);return l});
+const boom=grp(up,-.2,1.6,.8),arm=grp(boom,0,0,3.4),bk=grp(arm,0,0,2.4);box(.3,.45,3.5,Y,0,0,1.7,boom);box(.12,.12,2,0xdddddd,0,.35,1.6,boom);box(.24,.3,2.5,Y,0,0,1.2,arm);box(.1,.1,1.4,0xdddddd,0,.28,.8,arm);
+box(.95,.1,.8,G1,0,.15,.35,bk);box(.95,.6,.1,G1,0,-.1,0,bk);for(const x of[-.46,.46])box(.05,.55,.7,G1,x,-.1,.35,bk);for(let i=-2;i<=2;i++)box(.08,.07,.25,M,i*.2,.15,.85,bk);
+const soil=box(.8,.35,.55,0x8a6a45,0,-.05,.35,bk);soil.visible=false;const tip=grp(bk,0,0,.9);
+// 掘削場所とダンプ(左90度)
+const work_=grp(S);work_.visible=false;const pit=cyl(1.6,.15,0x6b4f33,0,.1,5,work_);const tr=grp(work_,4.9,0,.8);
+box(2.4,.2,3.4,G1,0,1,0,tr);for(const x of[-1.15,1.15])box(.12,.8,3.4,M,x,1.5,0,tr);for(const z of[-1.7,1.7])box(2.4,.8,.12,M,0,1.5,z,tr);box(2.3,1.6,1.4,0x2457a7,0,1.6,2.6,tr);for(const x of[-1.1,1.1])for(const z of[-1.2,0,2.6])roll(tr,.55,.45,x,.55,z,K);
+const heap=box(1.9,.1,2.8,0x8a6a45,0,1.15,0,tr);
+let op=null,yaw=0,pit_=-.25,out=false,drag=null;const I={lx:0,ly:0,rx:0,ry:0},keys={},ui=$('opui'),v=new THREE.Vector3();
+const msg=t=>{const m=$('opmsg');if(m)m.textContent=t};
+const pad=(id,a,b)=>{const p=$(id),n=p.firstElementChild;let pid=null;const set=(x,y)=>{I[a]=x;I[b]=y;n.style.transform=`translate(${x*40}px,${-y*40}px)`};
+const mv=e=>{if(e.pointerId!==pid)return;const r=p.getBoundingClientRect();let x=(e.clientX-r.left-65)/50,y=-(e.clientY-r.top-65)/50;const l=Math.max(1,Math.hypot(x,y));set(x/l,y/l)};
+p.onpointerdown=e=>{pid=e.pointerId;p.setPointerCapture(pid);mv(e)};p.onpointermove=mv;p.onpointerup=p.onpointercancel=()=>{pid=null;set(0,0)}};pad('pl','lx','ly');pad('pr','rx','ry');
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+R.domElement.addEventListener('pointerdown',e=>{if(op)drag={id:e.pointerId,x:e.clientX,y:e.clientY}});addEventListener('pointerup',e=>{if(drag?.id===e.pointerId)drag=null});
+addEventListener('pointermove',e=>{if(!op||drag?.id!==e.pointerId)return;yaw-=(e.clientX-drag.x)*.006;pit_=Math.max(-1,Math.min(.5,pit_-(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY});
+function btn(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=()=>f(b);$('opbar').append(b)}
+function start(type){const fp=FP.on;FP.on=false;busy=true;window.opOn=true;op={type,fp,pos:me.position.clone(),belt:0,eng:0,horn:0,err:0,v:0,h:0,n:0,t:performance.now(),b:.5,a:-1.4,c:-.9,load:0,cool:0,stop:0,cells:[]};
+me.position.y=-60;$('stick').style.display='none';ui.style.display='block';$('opbar').innerHTML='';yaw=0;pit_=-.3;out=false;
+const M_=type==='roller'?RL:EX;M_.visible=true;M_.position.set(RX,0,type==='roller'?RZ-9:RZ-2);M_.rotation.y=0;up.rotation.y=0;soil.visible=false;heap.scale.y=1;heap.position.y=1.15;
+if(type==='roller'){for(let i=0;i<3;i++)for(let j=0;j<7;j++){const x=RX+(i-1)*2.1,z=RZ-6+j*3;op.cells.push({x,z,n:0,in:0,m:box(2,.04,2.9,Y,x,.24,z)})}}else{work_.visible=true;work_.position.copy(M_.position)}
+$('pl').dataset.t='';$('pl').childNodes[1]?.remove();$('pr').childNodes[1]?.remove();$('pl').append(type==='roller'?'↑前進 ↓後進':'↑アーム押し ↓引き\n←旋回→');$('pr').append(type==='roller'?'←ハンドル→':'↑ブーム下げ ↓上げ\n←掘る 排土→');
+btn('シートベルト',b=>{op.belt=1;b.textContent='✓ベルト';msg('次はエンジン')});btn('エンジン始動',b=>{if(!op.belt){op.err++;return msg('先にシートベルト')}op.eng=1;b.textContent='✓始動中';msg('周囲を確認して、ホーンで合図してから動かす')});btn('ホーン',()=>{op.horn=1;beep(330)});btn('視点切替',()=>out=!out);btn('後方確認',()=>yaw=yaw?0:Math.PI);btn('降りる',finish);
+const d=document.createElement('div');d.id='opmsg';$('opbar').append(d);msg(type==='roller'?'全面を緑になるまで締め固める(各列1往復)。熱い舗装の上で止まらない。画面ドラッグで見回せる':'穴で掘り(右レバー左)、左へ旋回してダンプに排土。5杯で完了。画面ドラッグで見回せる')}
+let ac;function beep(f){try{ac??=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.25)}catch(e){}}
+function finish(){const o=op;op=null;window.opOn=false;o.cells.forEach(c=>S.remove(c.m));RL.visible=EX.visible=work_.visible=false;ui.style.display='none';$('stick').style.display='';me.position.copy(o.pos);FP.on=o.fp;busy=false;
+const rate=o.type==='roller'?o.cells.filter(c=>c.n>=4).length/21:Math.min(1,o.n/5),mins=Math.max(10,Math.round((performance.now()-o.t)/4000));spend(mins);score('品',rate>=.9?8:rate>0?1:0);score('安',o.err?-2*Math.min(o.err,6):o.eng?5:0);save();hud();
+show(`<h3>作業終了</h3><p>出来高 ${Math.round(rate*100)}% / 危険操作 ${o.err}回 / ${mins}分</p><p>${!o.err&&rate>=.9?'職長「うまいな。また頼むよ」':o.err?'職長「急がなくていい。周りを見て動かそう」':'職長「続きは任せろ」'}</p>`,[['戻る']])}
+function step(dt){const o=op,k=(p,m)=>(keys[p]?1:0)-(keys[m]?1:0),cl_=(x,a,b)=>Math.max(a,Math.min(b,x));
+let lx=I.lx||k('d','a'),ly=I.ly||k('w','s'),rx=I.rx||k('l','j'),ry=I.ry||k('i','k');
+if((lx||ly||rx||ry)&&!o.eng){msg('ベルトを締めてエンジンを始動する');return}
+if((lx||ly||rx||ry)&&!o.horn){o.horn=1;o.err++;msg('合図なしで動かした! 先にホーン')}
+if(o.type==='roller'){o.v+=(ly*3-o.v)*Math.min(1,dt*1.2);o.h+=-rx*o.v*dt*.22;const p=RL.position,c3=crew[3].position,near=Math.hypot(p.x-c3.x,p.z-c3.z)<3;
+if(near&&Math.abs(o.v)>.3){o.v=0;if(o.cool<=0){o.err++;o.cool=4;beep(880);msg('作業員が近い! 停止して退避を待つ')}}
+p.x=cl_(p.x+Math.sin(o.h)*o.v*dt,RX-4,RX+4);p.z=cl_(p.z+Math.cos(o.h)*o.v*dt,RZ-11,RZ+17);RL.rotation.y=o.h;for(const d of drums)d.rotation.x+=o.v*dt/.85;wheel.rotation.z=-rx*1.5;fr.rotation.x=ly*.5;
+o.stop=o.eng&&Math.abs(o.v)<.15&&p.z>RZ-7?o.stop+dt:0;if(o.stop>6){o.stop=0;o.err++;msg('熱い舗装に停車してローラ跡がついた')}
+for(const c of o.cells){const on=[-1.6,1.6].some(d=>Math.abs(c.x-p.x-Math.sin(o.h)*d)<1.1&&Math.abs(c.z-p.z-Math.cos(o.h)*d)<1.2);if(on&&!c.in){c.n++;c.m.material.color.setHex(c.n>=4?0x2f7d4f:c.n>=2?0x6d5a14:0x3a3a3a)}c.in=on}
+if(o.cells.every(c=>c.n>=4))finish()}else{up.rotation.y-=lx*dt*.6;o.a=cl_(o.a+ly*dt*.6,-2.4,-.4);o.b=cl_(o.b-ry*dt*.45,-.3,1.1);o.c=cl_(o.c+rx*dt*1.1,-2.2,.6);boom.rotation.x=-o.b;arm.rotation.x=-o.a;bk.rotation.x=-o.c;lev[0].rotation.set(-ly*.4,0,-rx*.4);lev[1].rotation.set(ry*-.4,0,-lx*.4);
+EX.updateMatrixWorld(true);tip.getWorldPosition(v);const bx=EX.position.x,bz=EX.position.z,dp=Math.hypot(v.x-bx,v.z-bz-5),dt_=Math.hypot(v.x-bx-4.9,v.z-bz-.8);
+if(!o.load&&rx<0&&dp<2&&v.y<.6){o.load=1;soil.visible=true;msg('すくえた。ブームを上げてから旋回')}
+if(dt_<1.6&&v.y<1.8&&o.cool<=0){o.err++;o.cool=4;beep(880);msg('バケットがダンプに接触! 高く上げる')}
+if(o.load&&o.c>-.2){o.load=0;soil.visible=false;if(dt_<1.5&&v.y>1.6){o.n++;heap.scale.y=1+o.n*1.6;heap.position.y=1.1+o.n*.08;msg(`積込み ${o.n}/5杯`);if(o.n>=5)finish()}else msg('こぼした。ダンプの荷台の上で排土する')}}
+if(op)o.cool-=dt}
+const r0=R.render.bind(R);R.render=(sc,c)=>{if(!op)return r0(sc,c);const t=performance.now()/1000;
+crew[2].position.set(RX-7,0,RZ+8);const cross=op.type==='roller'&&t%30>22?Math.sin((t%30-22)/8*Math.PI)*7:0;crew[3].position.set(RX-7+cross,0,RZ+3);
+const rl=op.type==='roller',base=rl?RL:up,eye=rl?[0,3.75,-.35]:[.6,3,0];base.updateMatrixWorld(true);
+if(out){const m=rl?RL.position:EX.position;cam.position.set(m.x+Math.sin(yaw+.7)*11,7,m.z-Math.cos(yaw+.7)*11);cam.lookAt(m.x,1.5,m.z+1)}else{v.set(...eye);base.localToWorld(v);cam.position.copy(v);cam.rotation.set(pit_,(rl?RL.rotation.y:up.rotation.y)+Math.PI+yaw,0)}
+if(op.eng)cam.position.y+=Math.sin(t*60)*.004;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r0(sc,cam)};
+let last=0;(function f(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(op)step(dt);
+$('opgo').style.display=!op&&!busy&&G.name&&mode==='walk'&&Math.hypot(me.position.x-RX,me.position.z-RZ)<14?'block':'none';requestAnimationFrame(f)})(0);
+$('opgo').onclick=()=>show('<h3>どの重機に乗る?</h3><p>現場の手伝い。特別教育・技能講習の修了者という設定です。</p>',[['バックホウ(掘削・積込み)',()=>start('backhoe')],['ローラ(締固め)',()=>start('roller')],['やめる']])}
+</script>
+<button id="morego" style="position:fixed;left:8px;bottom:335px;z-index:31;width:auto;display:none;padding:8px 10px;background:#1c2226;color:#fff">📂 ほかの仕事</button>
+<script>
+// ===== ほかの仕事(8種類・各1日1回) =====
+{const rn=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),num=id=>+($(id).value||'').normalize('NFKC').replace(/[^0-9.]/g,''),yen=n=>n.toLocaleString()+'円';
+const inp=(id,l)=>`<label>${l}<input id="${id}" inputmode="numeric"></label>`,sel=(id,l,o)=>`<label>${l}<select id="${id}">${o.map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label>`;
+const fin=(t,h,min,k,pt)=>{spend(min);if(k)score(k,pt);save();hud();show(`<h3>${t}</h3><p>${h}</p>`,[['戻る']])};
+const wallet=()=>G.wallet??=30000;
+const J={
+'💴 入札':()=>{const cost=rn(70,95)*100000,min=Math.round(cost*1.06/10000)*10000,rivals=[0,1,2].map(()=>Math.round(cost*(1.05+Math.random()*.2)));
+show(`<h3>市道舗装の入札</h3><p>積算原価 ${yen(cost)}。最低制限価格は非公開。競合は3社。</p>${inp('a','入札額(円)')}`,[['札を入れる',()=>{const a=num('a'),low=Math.min(...rivals.filter(r=>r>=min),Infinity),win=a>=min&&a<low;fin('開札',(a<min?'最低制限価格を下回り失格。':win?`落札。見込み利益は${yen(a-cost)}。`:`他社が${yen(low)}で落札。`)+`<br>最低制限価格は${yen(min)}だった。`,60,'原',win?(a>cost?8:-5):0)}]])},
+'🤝 単価交渉':()=>{const ask=rn(22,28)*1000,floor=ask-rn(2,6)*500;let n=0;const turn=m=>show(`<h3>協力会社との単価交渉</h3><p>${m}<br>相手の提示: 1人1日 ${yen(ask)}(交渉 ${n+1}/3回目)</p>${inp('a','こちらの希望額(円)')}<label>添える条件<input id="c"></label>`,[['伝える',()=>{const a=num('a'),good=/継続|早|まとめ|次|年間|支払/.test($('c').value),line=floor-(good?500:0);n++;if(a>=line)return fin('成立',`${yen(a)}で合意。提示より${yen(ask-a)}安い。`,40,'原',a<ask?6:0);if(a<line*.85)return fin('決裂','「話にならない」と席を立たれた。',40,'信',-6);if(n>=3)return fin('時間切れ',`${yen(ask)}で発注した。`,60);turn('社長「それは厳しいなあ」')}]]);turn('社長「材料も人も上がっててね」')},
+'📅 週間工程':()=>{const rain=rn(0,4),days=['月','火','水','木','金'],w=days.map((d,i)=>i===rain?'雨':'晴'),T=['掘削','路盤','舗装(雨天不可)','区画線(雨天不可)','書類整理'];
+show(`<h3>来週の工程を組む</h3><p>天気: ${days.map((d,i)=>d+w[i]).join(' ')}<br>掘削→路盤→舗装→区画線の順。同じ日に1作業。</p>${days.map((d,i)=>sel('d'+i,`${d}曜(${w[i]})`,T)).join('')}`,[['工程表を出す',()=>{const p=days.map((_,i)=>+$('d'+i).value),e=[];if(new Set(p).size<5)e.push('作業の重複や抜けがある');else{if(!(p.indexOf(0)<p.indexOf(1)&&p.indexOf(1)<p.indexOf(2)&&p.indexOf(2)<p.indexOf(3)))e.push('施工の順番が違う');if(p[rain]===2||p[rain]===3)e.push('雨の日に舗装系の作業がある')}fin('課長の確認',e.join('<br>')||'このまま進めよう。',45,'信',e.length?-4:6)}]])},
+'🚨 緊急出動':()=>{const all=[['国道に大きな陥没',3],['通学路の段差で自転車が転倒',2],['駐車場の水たまり',0],['橋の継手が跳ね上がり',3],['歩道のタイルが1枚浮き',1],['農道の路肩が崩落',2]].sort(()=>Math.random()-.5).slice(0,3);
+show(`<h3>大雨の夜、通報が3件</h3><p>向かう順番を決める(1〜3)。人や車への危険が大きい順。</p>${all.map((x,i)=>inp('r'+i,x[0])).join('')}`,[['班を出す',()=>{const o=all.map((x,i)=>[num('r'+i),x[1]]).sort((a,b)=>a[0]-b[0]),ok=o.map(x=>x[0]).join()==='1,2,3'&&o[0][1]>=o[1][1]&&o[1][1]>=o[2][1];G.hp=Math.max(0,(G.hp??80)-10);fin('出動記録',ok?'危険な箇所から順に措置できた。':'順番に問題があり、危険な箇所の措置が遅れた。',120,'安',ok?8:-6)}]])},
+'👷 後輩育成':()=>{G.kohai??=10;const T=['丁張りを一緒にかける','写真管理を任せる','朝礼の司会をさせる','見て覚えさせる'],need=[0,30,55];
+show(`<h3>後輩の指導</h3><p>後輩の力量 ${G.kohai}/100</p>${sel('t','任せること',T)}<label>ひとこと<input id="c"></label>`,[['指導する',()=>{const t=+$('t').value,praise=/ありがと|いい|できた|助か|一緒|大丈夫|聞/.test($('c').value),ok=t<3&&G.kohai>=need[t],up=(ok?8:t===3?1:2)+(praise?4:0);G.kohai=Math.min(100,G.kohai+up);fin('後輩の様子',(ok?'手応えをつかんだ。':t===3?'何を見ればいいか分からず立っていた。':'まだ早く、戸惑っていた。')+`力量 +${up}`,50,'信',ok?4:0)}]])},
+'🛒 装備を買う':()=>{const I=[['空調服',15000,'体力が毎回+15'],['いい安全靴',9000,'体力が毎回+8'],['防水の野帳',800,'信頼が少し上がる'],['職人への缶コーヒー',1200,'信頼が上がる']];G.gear??=[];
+show(`<h3>作業用品店</h3><p>財布 ${yen(wallet())}</p>${sel('s','商品',I.map(x=>`${x[0]} ${yen(x[1])}(${x[2]})`))}`,[['買う',()=>{const i=+$('s').value,[n,p]=I[i];if(wallet()<p||(i<2&&G.gear.includes(n)))return fin('買えない','お金が足りないか、もう持っている。',5);G.wallet-=p;if(i<2)G.gear.push(n);fin('購入',n+'を買った。',20,i>1?'信':null,i*2)}],['やめる']])},
+'📖 資格の勉強':()=>{G.study??=0;show(`<h3>2級土木施工管理技士</h3><p>勉強時間 ${G.study}/20h。${G.cert?'合格済み。':'20hで受検できる。'}</p>`,[['2時間勉強',()=>{G.study+=2;G.hp=Math.max(0,(G.hp??80)-6);fin('勉強','テキストと過去の経験を整理した。',120)}],['受検(経験記述)',()=>{if(G.study<20||G.cert)return fin('受検','今は受けられない。',0);show('<h3>経験記述</h3><p>工夫した現場の管理を書く。課題・対策・結果を含めて80字以上。</p><textarea id="m" rows="6"></textarea>',[['提出',()=>{const m=$('m').value,ok=m.length>=80&&['課題','対策','結果'].every(k=>m.includes(k));G.cert=ok;fin('合否',ok?'合格。名刺に資格が載る。':'不合格。課題・対策・結果を具体的に。',60,'品',ok?15:0)}]])}],['閉じる']])},
+'🎣 休みの過ごし方':()=>{const P=[['寝る',0,35,'泥のように眠った。'],['釣り',3000,20,`${pick(['アジが'+rn(2,20)+'匹','坊主','大きなチヌが1枚'])}。`],['温泉',1500,28,'足の疲れが抜けた。'],['舗装を見て歩く',0,5,'気づくと継目ばかり見ていた。'],['同期と食事',4000,15,'他の支店の苦労話を聞いた。']];
+show(`<h3>半日休暇</h3><p>体力 ${Math.round(G.hp??80)} / 財布 ${yen(wallet())}</p>${sel('s','何をする',P.map(x=>x[0]))}`,[['出かける',()=>{const[n,c,h,t]=P[+$('s').value];if(wallet()<c)return fin(n,'お金が足りない。',0);G.wallet-=c;G.hp=Math.min(100,(G.hp??80)+h);fin(n,t,180)}]])}};
+$('morego').onclick=()=>{G.used??={};show(`<h3>ほかの仕事</h3><p>それぞれ1日1回。体力 ${Math.round(G.hp??80)} / 財布 ${yen(wallet())}</p>`,[...Object.keys(J).map(k=>[(G.used[k]===G.day?'✓ ':'')+k,()=>{if(G.used[k]===G.day)return fin(k,'今日はもうやった。',0);G.used[k]=G.day;J[k]()}]),['閉じる']])};
+let day=0;setInterval(()=>{$('morego').style.display=G.name&&!busy&&mode==='walk'?'block':'none';if(G.name&&day!==G.day){day=G.day;if(G.gearDay!==G.day){G.gearDay=G.day;const b=(G.gear||[]).reduce((s,n)=>s+(n==='空調服'?15:8),0);if(b)G.hp=Math.min(100,(G.hp??80)+b)}}},500)}
+</script>
+</body></html>
