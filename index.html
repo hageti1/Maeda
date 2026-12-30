@@ -1,7 +1,7 @@
-<!DOCTYPE html>
+  <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>共に続く道を|舗装施工管理シミュレーター(非公式)</title>
+<title>共に続く道を|舗装施工管理シミュレーター(ご提案版)</title>
 <meta name="claude:search" content="道路舗装会社、前田(まえた)道路の社員になる3Dシミュレーターゲーム。名前を登録し、現場作業や管理職の判断を重ねて平社員から支店長を目指す。クラウドセーブ対応の長編。">
 <style>
 :root{color-scheme:light dark;--bg:#e9ebe8;--ink:#1c2226;--sub:#555f66;--line:#f2b705}
@@ -35,6 +35,15 @@ small{color:var(--sub)}input{font:inherit;width:100%;box-sizing:border-box;paddi
 @keyframes go{to{stroke-dashoffset:-90}}@keyframes tin{from{opacity:0;transform:translateY(14px)}}
 @media(prefers-reduced-motion:reduce){#title *{animation:none!important}}
 </style>
+<script>
+// ▼▼▼ Firebaseの設定。下の4行を、コンソールでコピーした const firebaseConfig = {...}; にまるごと置き換える ▼▼▼
+const firebaseConfig = {
+  apiKey: "",
+  databaseURL: ""
+};
+// ▲▲▲ ここまで ▲▲▲
+window.firebaseConfig = firebaseConfig;
+</script>
 </head><body>
 <div class="p" id="hud"><div id="stat"></div><div id="todo"></div></div>
 <div id="stick"><div id="knob"></div></div><button id="act"></button>
@@ -258,7 +267,7 @@ show(`<h3>収支 ${p>=0?'+':''}${p}万円</h3><p>次の一手は?</p>`,[['人を
 const town=new THREE.Group();S.add(town);
 function deco(){town.clear();const c=G.city;for(let i=0;i<22;i++){const x=-66+i*6.3,z=-48-(i%3)*4;if(c==='大都市'||c==='本社'){const h=10+(i*7)%19;box(4.5,h,4,[0x8fa3b0,0xb8b2a6,0x6d7f95][i%3],x,h/2,z,town)}else{const snow=c==='山間・雪国';add(new THREE.ConeGeometry(snow?6:2,snow?13+i%4*3:5,7),snow?(i%2?0xe8eef2:0x55705c):0x3f6b3a,x,snow?6:2.5,z,town)}}
 if(c==='本社'){box(9,30,7,0x5b7f9c,-44,15,-22,town)}}
-function title(){busy=true;const d=document.createElement('div');d.id='title';d.innerHTML='<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="tsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#141b33"/><stop offset=".6" stop-color="#5b4a78"/><stop offset="1" stop-color="#f29a54"/></linearGradient></defs><rect width="800" height="360" fill="url(#tsky)"/><circle cx="400" cy="345" r="62" fill="#ffd58a"/><path d="M0 360V300L90 255L170 310L260 268L360 350H440L540 262L640 315L720 270L800 305V360Z" fill="#2c2b4a"/><rect y="355" width="800" height="245" fill="#1c2a25"/><path d="M386 355H414L720 600H80Z" fill="#2b2e33"/><path d="M386 355L80 600M414 355L720 600" stroke="#eee" stroke-width="4" fill="none"/><path class="dash" d="M400 358V600" stroke="#f2b705" stroke-width="7" stroke-dasharray="40 50"/><g transform="translate(215 392)" fill="#0e1118"><rect x="12" y="10" width="62" height="24" rx="4"/><path d="M26 10V-18H60V10" fill="none" stroke="#0e1118" stroke-width="5"/><circle cx="16" cy="40" r="16"/><circle cx="70" cy="40" r="16"/><circle cx="43" cy="-24" r="5" fill="#ff9a3c"/></g><g fill="#0e1118" stroke="#0e1118" stroke-width="6" stroke-linecap="round"><path d="M548 404v26l-8 18M548 430l9 18M548 412l-14 14M548 412l14 10"/><path d="M588 414v30l-9 20M588 444l10 20M588 422l-20 18l-10 24"/></g><g fill="#f2b705"><circle cx="548" cy="394" r="9"/><circle cx="588" cy="403" r="10"/></g></svg><div class="tx"><h1>共に続く道を</h1><div class="rule"></div><p>舗装施工管理シミュレーター</p><p>前田道路(非公式・学習用)</p></div><button>出勤する</button><small>非公式の学習用です。前田道路株式会社とは関係ありません。営業所の名称と所在地は公開情報、人物・工事・数値は架空です。</small>';document.body.append(d);d.querySelector('button').onclick=()=>{d.remove();busy=false;menu()}}
+function title(){busy=true;const d=document.createElement('div');d.id='title';d.innerHTML='<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="tsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#141b33"/><stop offset=".6" stop-color="#5b4a78"/><stop offset="1" stop-color="#f29a54"/></linearGradient></defs><rect width="800" height="360" fill="url(#tsky)"/><circle cx="400" cy="345" r="62" fill="#ffd58a"/><path d="M0 360V300L90 255L170 310L260 268L360 350H440L540 262L640 315L720 270L800 305V360Z" fill="#2c2b4a"/><rect y="355" width="800" height="245" fill="#1c2a25"/><path d="M386 355H414L720 600H80Z" fill="#2b2e33"/><path d="M386 355L80 600M414 355L720 600" stroke="#eee" stroke-width="4" fill="none"/><path class="dash" d="M400 358V600" stroke="#f2b705" stroke-width="7" stroke-dasharray="40 50"/><g transform="translate(215 392)" fill="#0e1118"><rect x="12" y="10" width="62" height="24" rx="4"/><path d="M26 10V-18H60V10" fill="none" stroke="#0e1118" stroke-width="5"/><circle cx="16" cy="40" r="16"/><circle cx="70" cy="40" r="16"/><circle cx="43" cy="-24" r="5" fill="#ff9a3c"/></g><g fill="#0e1118" stroke="#0e1118" stroke-width="6" stroke-linecap="round"><path d="M548 404v26l-8 18M548 430l9 18M548 412l-14 14M548 412l14 10"/><path d="M588 414v30l-9 20M588 444l10 20M588 422l-20 18l-10 24"/></g><g fill="#f2b705"><circle cx="548" cy="394" r="9"/><circle cx="588" cy="403" r="10"/></g></svg><div class="tx"><h1>共に続く道を</h1><div class="rule"></div><p>舗装施工管理シミュレーター</p><p>前田道路株式会社様 ご提案版</p></div><button>出勤する</button><small>前田道路株式会社様へのご提案用試作版です。営業所の名称と所在地は公開情報、人物・工事・数値は架空です。</small>';document.body.append(d);d.querySelector('button').onclick=()=>{d.remove();busy=false;menu()}}
 function register(){show('<h3>社員登録</h3><p>「共に続く道を」へようこそ。前田道路が舞台の舗装施工管理シミュレーターです。あなたの名前を入力してください。</p><input id="nm" maxlength="12" placeholder="例: 山田 太郎"><small>社長まで約170日分。1日数分で、何回にも分けて遊べます。</small>',[['入社する',()=>{const n=$('nm').value.trim();if(!n)return register();G=fresh();G.name=n;deco();brief()}]])}
 function menu(){if(!G.name)return register();show(`<h3>おかえりなさい、${esc(G.name)}さん</h3><p>${RANKS[G.rank]}、${G.day}日目(${cloudState})</p>`,[['続きから',()=>{plan();hud()}],['最初からやり直す',()=>show('<h3>本当に消しますか?</h3><p>今のデータは上書きされます。</p>',[['やめる',menu],['消して最初から',register]])]])}
 async function boot(){show('<h3>読み込み中</h3><p>セーブデータを確認しています。</p>',[]);let local=null,remote=null;
@@ -559,7 +568,7 @@ const adj=m=>{let v=m[1];if(roll&&m[0].includes('締固め')){if(q.x.roll==='振
 const measure=()=>M(q.v,q.h,cold).map(m=>[m[0],adj(m),...m.slice(2)]).map(m=>({n:m[0],v:+m[1].toFixed(m[5]),lo:m[2],hi:m[3],u:m[4]}));
 const table=r=>`<table><tr><td>測定項目</td><td>実測</td><td>管理値</td><td>判定</td></tr>${r.map(x=>`<tr><td>${x.n}</td><td>${x.v}${x.u}</td><td>${x.lo}〜${x.hi}</td><td>${x.v>=x.lo&&x.v<=x.hi?'○':'×'}</td></tr>`).join('')}</table>`;
 const read=()=>{q.v=C.map((c,i)=>+$('c'+i).value);for(const id in q.x){const e=$('x_'+id);if(e)q.x[id]=e.type==='checkbox'?e.checked:e.value}};
-function form(res){const html=head+C.map((c,i)=>`<label>${c[0]}: <b id="o${i}">${q.v[i]}</b>${c[5]}<input type="range" id="c${i}" min="${c[1]}" max="${c[2]}" step="${c[3]}" value="${q.v[i]}" oninput="document.getElementById('o${i}').textContent=this.value"></label>`).join('')+(res?table(res):'<p><small>条件を決めて施工する。最初の測定で外れても調整できる。</small></p>')+extra()+'<small>管理値と計算式は学習用の目安</small>';
+function form(res){const html=head+C.map((c,i)=>`<label>${c[0]}: <b id="o${i}">${q.v[i]}</b>${c[5]}<input type="range" id="c${i}" min="${c[1]}" max="${c[2]}" step="${c[3]}" value="${q.v[i]}" oninput="document.getElementById('o${i}').textContent=this.value"></label>`).join('')+(res?table(res):'<p><small>条件を決めて施工する。最初の測定で外れても調整できる。</small></p>')+extra()+'<small>管理値と計算式は仮の目安(要確認)</small>';
 const btn=[[[2,4].includes(k.i)?'試験施工して測定(30分)':'今の状態を測定(任意)',()=>{read();q.n++;spend({'1点':20,'3点':30,'5点':50}[q.x.check]);save();form(measure())}],['この条件で本施工',()=>{read();build()}]];
 if(wet&&['prime','tack','shiki','color','hibi'].includes(key))btn.push(['雨のため本日は中止する',()=>{G.sch=cl((G.sch??60)-8);toast('<p>中止して関係者に連絡。工程が遅れた。</p>');next()}]);
 if(['rosho','roban','ten'].includes(key))btn.unshift(['自分でローラーを運転する',()=>{read();const i=key==='ten'?1:0;window.drive(q.v[i],(n,cover)=>{q.v[i]=cover<.8?Math.max(1,n-2):n;score('品',cover>=.95?3:-1);save();toast(`<p>走行した範囲${Math.round(cover*100)}%、平均${n}回を施工条件に反映した。</p>`);form(measure())})}]);
@@ -910,7 +919,7 @@ let n=0,t0=performance.now(),good=0,ceil=max;
 if(mode_==='自動'){if(fps<28&&lv>0){ceil=lv-1;good=0;apply(lv-1)}else if(fps>=55&&lv<ceil){if(++good>=4){good=0;apply(lv+1)}}else good=0}label()}requestAnimationFrame(m)})()}
 </script>
 <script>
-// ===== 新入社員研修(技術職は半年: 公式採用サイトより)。課題の中身は学習用の想定 =====
+// ===== 新入社員研修(技術職は半年: 公式採用サイトより)。課題の中身は想定 =====
 {const num=v=>Number(String(v).normalize('NFKC').replace(/,/g,'')),near=(v,t,r)=>v!==''&&Math.abs(num(v)-t)<=r,len=(v,l)=>window.kw(v,l);
 // [月, テーマ, 資料, 項目[[名前,選択肢]], 確認]
 const T=[
@@ -928,7 +937,7 @@ const p0=pc;pc=function(){p0();if((G.train||0)>=T.length)return;const b=document
 </script>
 <script>
 // ===== 名前: 所長・職人は営業所ごと、工事名は所在地と工種から(人物と工事は架空) =====
-{document.title='前田道路 舗装施工管理シミュレーター(非公式)';
+{document.title='前田道路 舗装施工管理シミュレーター(ご提案版)';
 const SEI=['山本','中村','小林','加藤','吉田','山田','佐々木','松本','井上','木村','清水','山口','森','池田','橋本','阿部','石川','藤田','前川','岡田','長谷川','村上','近藤','石井','後藤','坂本','遠藤','青木','西村','福田'];
 const names=()=>{if(!G.names||G.names.of!==G.office){const n=shuffle(SEI).slice(0,4);G.names={of:G.office,boss:n[0],crew:n.slice(1)};save()}return G.names};
 const PLACE={1:['市道','打換え'],3:['市道','排水性舗装'],4:['国道交差点','半たわみ性舗装'],9:['市道','ポットホール応急補修'],13:['橋梁','橋面舗装'],17:['国道','夜間舗装修繕']};
@@ -1069,35 +1078,36 @@ const morning=()=>{const bad=cups>=4;G.hp=cl((G.hp??80)-round*3-cups*3);if(bad){
 end('翌朝のアルコールチェック',bad?'基準超え。運転できず、段取りが2時間遅れた。所長に報告した。':'0.00mg。いつも通り出発できる。',done)};turn()}}
 const b0=brief;brief=function(){if(G.name&&G.day>2&&G.day%6===3&&G.partyDay!==G.day){G.partyDay=G.day;return party(()=>brief())}b0()};
 
+// 選択式の共通部品(opts の先頭が正解。表示は毎回並べ替え)
+const ask=(title,q,opts,key,min)=>show(`<h3>${title}</h3><p>${q}</p>`,mix(opts).map(o=>[String(o),()=>{const ok=o===opts[0];spend(ok?min:min*2);score(key,ok?5:-3);end(ok?'うまくいった':'やり直し',ok?`「${o}」で正解。`:`正しくは「${opts[0]}」。`,null)}]));
 const EV=[
 ()=>{const bad=['誘導員がいない場所でダンプが後退','作業員があご紐を外している','バックホウの旋回範囲に立入り','歩行者通路が資材でふさがれている'],ok=['規制看板が予告位置にある','消火器が所定の場所にある','作業主任者名を掲示している','休憩所に飲料水がある'];const l=mix([...mix(bad).slice(0,R(1,3)),...mix(ok).slice(0,3)]);
 show(`<h3>本社の安全パトロール</h3><p>現場を見回し、是正が必要なものだけ印を付ける。</p>${l.map((x,i)=>`<label class="ck"><input type="checkbox" id="h${i}" style="width:auto"> ${x}</label>`).join('')}`,[['是正を指示する',()=>{const miss=l.filter((x,i)=>bad.includes(x)!==$('h'+i).checked).length;spend(30);score('安',miss?-3*miss:6);end('講評',miss?`見落としや誤りが${miss}件。`:'指摘なし。',null)}]])},
-()=>{const a=R(3,12)*100,t=pick([4,5]),w=a*t/100*2.35,d=Math.ceil(w/9.2);show(`<h3>急ぎ: ダンプの手配</h3><p>舗装面積${a}㎡、厚さ${t}cm、密度2.35t/㎥。10t車(最大積載9.2t)は何台分?</p>${inp('q','台数')}`,[['合材工場へ電話',()=>{const v=nv('q');spend(15);score('原',v===d?6:-6);end('手配結果',v===d?`${d}台分でぴったり。`:v<d?`足りない。必要は${d}台分(${w.toFixed(1)}t)。`:`余って処分費が出た。必要は${d}台分。`,null)}]])},
-()=>{const tel='0895-'+R(20,69)+'-'+R(1000,9999),h=R(13,16);show(`<h3>電話</h3><p>「水道の立会いは${h}時。折り返しは ${tel} へ」</p><p>メモを取ったら切る。</p>`,[['電話を切る',()=>show(`<h3>伝言</h3>${inp('t1','立会いは何時')}${inp('t2','番号の下4桁')}`,[['課長に伝える',()=>{const ok=nv('t1')===h&&nv('t2')===+tel.slice(-4);score('信',ok?5:-6);end('伝言',ok?'正確に伝わった。':`違う。${h}時、${tel}だった。`,null)}]])]])},
+()=>{const a=R(3,12)*100,t=pick([4,5]),w=a*t/100*2.35,d=Math.ceil(w/9.2);ask('急ぎ: ダンプの手配',`舗装${a}㎡、厚さ${t}cm。合材は約${Math.round(w)}t。10t車(最大9.2t積み)は何台?`,[d,d-1,d+2],'原',15)},
+()=>{const h=R(13,16),n=R(1000,9999);show(`<h3>電話</h3><p>「水道の立会いは${h}時。折り返しの下4桁は ${n}」</p>`,[['電話を切る',()=>ask('課長に伝言','どちらが正しい伝言?',[`${h}時・${n}`,`${h===16?13:h+1}時・${n}`,`${h}時・${String(n).split('').reverse().join('')}0`],'信',5)]])},
 ()=>{let p=0,d=1,id;const goal=R(70,88);show(`<h3>ダンプの後退誘導</h3><p>フィニッシャの手前(印の位置)で笛を吹いて止める。</p><div style="position:relative;height:36px;background:#ddd"><i style="position:absolute;left:${goal}%;width:6%;height:100%;background:#2f7d4f"></i><b id="bar" style="position:absolute;height:100%;width:5%;background:#2457a7"></b></div>`,[['ピッ!(停止)',()=>{clearInterval(id);const ok=p>=goal-4&&p<=goal+4;spend(5);score('安',ok?5:-8);end('誘導',ok?'静かに寄せて、合材を受け渡せた。':p<goal?'手前すぎてホッパに届かない。':'行き過ぎてフィニッシャに接触しかけた。ヒヤリハットだ。',null)}]]);id=setInterval(()=>{p+=1.4;if(p>95)p=0;const b=$('bar');b?b.style.left=p+'%':clearInterval(id)},40)},
-()=>{const A=['着手前','路盤の出来形','乳剤散布','敷均し温度','転圧','完成'];let got=[];const l=mix(A);show(`<h3>工事写真の整理</h3><p>施工の順に番号を入れる(1〜6)。</p>${l.map((x,i)=>inp('o'+i,x)).join('')}`,[['提出する',()=>{const miss=l.filter((x,i)=>nv('o'+i)!==A.indexOf(x)+1).length;spend(25);score('品',miss?-miss:6);end('写真帳',miss?`${miss}枚の順番が違い、監督員から差し戻し。`:'一度で受理された。',null)}]])},
-()=>{const w=R(28,34),hot=w>=31;show(`<h3>暑さ指数の確認</h3><p>WBGT ${w}℃${winter()?'(舗装面の照り返し測定)':''}。職人は「まだやれる」と言っている。</p><label>次の休憩までの作業時間(分)<input id="q" inputmode="numeric"></label><label>対応<input id="memo"></label>`,[['指示する',()=>{const m=nv('q'),ok=m>0&&m<=(hot?30:60)&&/水|塩|休|日陰|空調/.test($('memo').value);score('安',ok?6:-7);end('体調管理',ok?'全員無事に作業を終えた。':'1人がふらついた。短い作業時間と、水分・塩分・休憩の指示が必要だった。',null)}]])}];
-// 自由記述の対応(状況|対応に必要な言葉|手本)
-`近所の人「家の壁にひびが入った。工事のせいだ」|調査|写真|確認|事前の家屋調査と現状の写真を確認し、所長に報告して一緒に訪問する
-掘削中にガス臭がする|停止|中止|避難|作業を停止し、火気を止めて避難させ、ガス会社へ連絡する
-職人が重機に足を挟まれた|119|救急|止め、119番の救急要請と救護、所長へ連絡する
-発注者「ついでにそこの駐車場も舗装して」|書面|協議|指示|指示書などの書面をもらい、数量と金額を協議する
-合材ダンプが事故渋滞で1時間来ない|温度|継目|工場|工場に到着予定を確認し、継目を作って待ち、合材温度を管理する
-急な夕立。敷均しの途中だ|中止|中断|協議|敷均しを中止し、温度を測って監督員と協議する
-新人が泣きそうな顔で黙っている|話|聞|手を止めて別の場所で話を聞く
-協力会社の職長が職人を怒鳴っている|話|止|所長|いったん止めて話を聞き、所長にも共有する
-商店主「前が通れないと客が来ない」|通路|歩行|時間|歩行者通路を確保し、作業時間を相談して案内を出す
-通学の子どもが規制内に入ってきた|停止|止め|誘導|重機を止め、誘導して安全な通路へ案内する
-出来形の厚さが規格値を2mm割った|報告|正直|隠さず監督員に報告し、手直し方法を協議する
-舗装の下から古いコンクリート基礎が出た|写真|協議|写真と寸法を記録し、監督員と協議する
-ローラーから油が漏れて路面に広がった|停止|吸着|回収|機械を停止し、吸着マットで回収して汚れた合材を取り除く
-事務所に記者から工事の問い合わせ|所長|広報|支店|自分で答えず、所長と支店の広報へ引き継ぐ
-日曜に現場のコーンが倒れたと通報|現場|確認|すぐ現場を確認して直し、記録して報告する
-下請けが予定外の孫請けを連れてきた|書類|体制|確認|作業前に施工体制の書類を確認し、未提出なら入場させない
-測量の杭が誰かに抜かれていた|基準|再測|測量|基準点から再測して復元し、記録する
-夜間工事で住民から騒音の苦情電話|謝|時間|お詫びし、大きな音の作業の時間をずらす
-先輩が点検表をまとめて後で書けと言う|その日|毎日|できません|実施|実施していない記録はできないと伝え、その日のうちに点検して書く
-作業員の車が近くの店に無断駐車|移動|謝|すぐ移動させて店に謝り、駐車場所を周知する`.split('\n').forEach(r=>{const a=r.split('|'),model=a.pop(),[q,...w]=a;EV.push(()=>show(`<h3>突発: 対応を指示</h3><p>${q}</p><label>あなたの指示<textarea id="memo" rows="3"></textarea></label>`,[['指示する',()=>{const ok=w.some(x=>$('memo').value.includes(x));spend(ok?20:60);score('信',ok?5:-5);end(ok?'収まった':'こじれた',`手本: ${model}`,null)}]]))});
+()=>{const A=['着手前','路盤の出来形','乳剤散布','敷均し温度','転圧','完成'];let n=0,miss=0;const rest=mix(A);const next=()=>show(`<h3>工事写真の整理</h3><p>施工の順に押す。次は${n+1}枚目。</p>`,rest.map(x=>[x,()=>{if(x===A[n]){n++;rest.splice(rest.indexOf(x),1)}else miss++;if(rest.length)return next();spend(20);score('品',miss?-Math.min(5,miss):6);end('写真帳',miss?`押し間違い${miss}回。`:'一度で受理された。',null)}]));next()},
+()=>{const w=R(31,34);ask('暑さ指数の確認',`WBGT ${w}℃。職人は「まだやれる」と言っている。`,['短く区切り、日陰で休憩と水分・塩分','本人がやれるなら昼まで続ける','水を配って作業時間はそのまま'],'安',20)}];
+`近所の人「家の壁にひびが入った」|所長に報告し、写真を撮って事前調査と比べる|工事のせいではないと説明する|その場で修理を約束する
+掘削中にガス臭がする|作業を止めて火気を断ち、避難してガス会社へ連絡|少し掘って場所を確かめる|換気して作業を続ける
+職人が重機に足を挟まれた|重機を止め、119番して所長へ連絡|自分の車で病院へ運ぶ|まず事故の書類を書く
+発注者「そこの駐車場もついでに舗装して」|指示書をもらい数量と金額を協議|サービスですぐやる|聞かなかったことにする
+合材ダンプが渋滞で1時間遅れる|工場に到着時刻を確認し、継目を作って待つ|冷えた合材を薄く延ばして待つ|全員帰す
+敷均しの途中で急な夕立|中止して温度を確認し、監督員と協議|水をはじいて急いで続ける|黙ってシートをかけ翌日続ける
+新人が泣きそうな顔で黙っている|手を止めて別の場所で話を聞く|忙しいので放っておく|皆の前で気合いを入れる
+職長が職人を怒鳴っている|いったん止めて双方の話を聞く|一緒になって注意する|見ないふりをする
+商店主「前が通れず客が来ない」|歩行者通路を確保し、作業時間を相談|市の仕事だと伝える|すぐ工事を中止する
+通学の子どもが規制内に入った|重機を止め、安全な通路へ誘導|大声で叱る|重機の動きを続けて避けてもらう
+出来形の厚さが2mm足りない|隠さず監督員に報告して協議|数値を書き直す|測る場所を変えて出し直す
+舗装の下から古い基礎が出た|写真と寸法を記録して監督員と協議|黙って壊して埋める|上からそのまま舗装する
+ローラから油が漏れた|停止して吸着マットで回収|水で流す|上に合材をかぶせる
+記者から工事の問い合わせ|所長と支店の広報に引き継ぐ|知っていることを全部話す|無言で電話を切る
+日曜にコーンが倒れたと通報|現場を確認して直し、記録する|月曜の朝に対応する|通報者に直してもらう
+予定外の孫請けが現場に来た|体制の書類を確認するまで入場させない|人手が増えるのでそのまま働かせる|名前だけ聞いて入れる
+測量の杭が抜かれていた|基準点から測り直して記録|見た目で同じ場所に挿す|杭なしで施工する
+夜間工事に騒音の苦情|お詫びして大きな音の作業時間をずらす|許可があると言い返す|苦情を記録しない
+先輩「点検表はまとめて後で書け」|その日のうちに点検して書くと伝える|週末にまとめて丸を付ける|前の週の分を写す
+作業員の車が店に無断駐車|すぐ移動させて店に謝り、場所を周知|夕方まで様子を見る|店の客のふりをさせる`.split('\n').forEach(r=>{const[q,...o]=r.split('|');EV.push(()=>ask('突発: どう指示する?',q,o,'信',20))});
 // 現場の計算(数字は毎回変わる)[題, 作る関数→[文, 答え, 許容差]]
 [['合材の数量',()=>{const a=R(2,30)*50,t=pick([3,4,5]);return[`${a}㎡を厚さ${t}cm、密度2.35で舗装。合材は何t?`,a*t/100*2.35,1]}],
 ['乳剤の量',()=>{const a=R(2,20)*100,r=pick([.4,1.2]);return[`${a}㎡に${r}L/㎡で散布。何L?`,a*r,1]}],
@@ -1109,7 +1119,7 @@ show(`<h3>本社の安全パトロール</h3><p>現場を見回し、是正が�
 ['利益率',()=>{const s=R(20,90)*100000,c=s*pick([.82,.85,.9]);return[`受注${s}円、原価${c}円。利益率は何%?`,(s-c)/s*100,.5]}],
 ['締固め度',()=>{const k=2.35,m=pick([2.21,2.26,2.31]);return[`基準密度${k}、現場密度${m}。締固め度は何%?(小数1桁)`,m/k*100,.2]}],
 ['工期の残り',()=>{const r=R(6,30)*100,d=pick([150,200,300]);return[`残り${r}㎡、1日${d}㎡施工。あと何日?`,Math.ceil(r/d),0]}]
-].forEach(([t,f])=>EV.push(()=>{const[q,a,tol]=f();show(`<h3>${t}</h3><p>${q}</p><label>答え<input id="q" inputmode="decimal"></label>`,[['報告する',()=>{const ok=$('q').value!==''&&Math.abs(nv('q')-a)<=tol+1e-6;spend(ok?15:45);score('原',ok?5:-5);end(t,ok?'合っている。':`違う。正しくは ${Math.round(a*10)/10}。`,null)}]])}));
+].forEach(([t,f])=>EV.push(()=>{const[q,a]=f();const v=Math.round(a*10)/10,d=v>50?Math.round(v*.1):v>5?2:1;ask(t,q,[v,Math.round((v+d)*10)/10,Math.round((v>d?v-d:v+d*2)*10)/10],'原',15)}));
 // 点検(場所が毎回違う)[場所, 危険, 正常]
 [['資材置き場',['燃料缶のそばで喫煙','乳剤の缶のふたが開いたまま','重ねたブロックが傾いている'],['消火器が置いてある','保管物の表示がある','通路が空いている']],
 ['重機まわり',['エンジンをかけたまま無人','用途外で荷を吊っている','立入禁止の表示がない'],['輪止めをしている','有資格者が運転している','誘導員が合図している']],
@@ -1196,7 +1206,7 @@ $('opgo').onclick=()=>show('<h3>どの重機に乗る?</h3><p>現場の手伝い
 </script>
 <button id="morego" style="position:fixed;left:8px;bottom:335px;z-index:31;width:auto;display:none;padding:8px 10px;background:#1c2226;color:#fff">📂 ほかの仕事</button>
 <script>
-// ===== ほかの仕事(8種類・各1日1回) =====
+// ===== ほかの仕事(各1日1回) =====
 {const rn=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),num=id=>+($(id).value||'').normalize('NFKC').replace(/[^0-9.]/g,''),yen=n=>n.toLocaleString()+'円';
 const inp=(id,l)=>`<label>${l}<input id="${id}" inputmode="numeric"></label>`,sel=(id,l,o)=>`<label>${l}<select id="${id}">${o.map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label>`;
 const fin=(t,h,min,k,pt)=>{spend(min);if(k)score(k,pt);save();hud();show(`<h3>${t}</h3><p>${h}</p>`,[['戻る']])};
@@ -1216,6 +1226,20 @@ show(`<h3>作業用品店</h3><p>財布 ${yen(wallet())}</p>${sel('s','商品',I
 '📖 資格の勉強':()=>{G.study??=0;show(`<h3>2級土木施工管理技士</h3><p>勉強時間 ${G.study}/20h。${G.cert?'合格済み。':'20hで受検できる。'}</p>`,[['2時間勉強',()=>{G.study+=2;G.hp=Math.max(0,(G.hp??80)-6);fin('勉強','テキストと過去の経験を整理した。',120)}],['受検(経験記述)',()=>{if(G.study<20||G.cert)return fin('受検','今は受けられない。',0);show('<h3>経験記述</h3><p>工夫した現場の管理を書く。課題・対策・結果を含めて80字以上。</p><textarea id="m" rows="6"></textarea>',[['提出',()=>{const m=$('m').value,ok=m.length>=80&&['課題','対策','結果'].every(k=>m.includes(k));G.cert=ok;fin('合否',ok?'合格。名刺に資格が載る。':'不合格。課題・対策・結果を具体的に。',60,'品',ok?15:0)}]])}],['閉じる']])},
 '🎣 休みの過ごし方':()=>{const P=[['寝る',0,35,'泥のように眠った。'],['釣り',3000,20,`${pick(['アジが'+rn(2,20)+'匹','坊主','大きなチヌが1枚'])}。`],['温泉',1500,28,'足の疲れが抜けた。'],['舗装を見て歩く',0,5,'気づくと継目ばかり見ていた。'],['同期と食事',4000,15,'他の支店の苦労話を聞いた。']];
 show(`<h3>半日休暇</h3><p>体力 ${Math.round(G.hp??80)} / 財布 ${yen(wallet())}</p>${sel('s','何をする',P.map(x=>x[0]))}`,[['出かける',()=>{const[n,c,h,t]=P[+$('s').value];if(wallet()<c)return fin(n,'お金が足りない。',0);G.wallet-=c;G.hp=Math.min(100,(G.hp??80)+h);fin(n,t,180)}]])}};
+`🗣 朝礼のKY|今日は切削作業。重点の危険は?;回転部と後退車両への接近;昼食の時間;書類の締切|対策は?;立入範囲を決めて誘導員を置く;各自で気をつける;急いで終わらせる
+🔧 始業前点検|バックホウの油圧ホースににじみ;使用を止めて整備を依頼;布で拭いて使う;終業後に報告|ローラの後退ブザーが鳴らない;直るまで使わない;声で代用する;後退しない気で使う
+🚶 近隣あいさつ|留守の家には?;工事の案内と連絡先を投函;何もしない;翌朝早くに呼び出す|「車が出せなくなる?」;出入りの時間を聞いて調整;我慢してもらう;分からないと答える
+📸 発注者の立会い|準備するものは?;測定器と出来形の資料;お菓子だけ;口頭の説明だけ|指摘を受けたら?;記録して期限を決めて直す;その場で反論する;聞き流す
+🧹 地域の清掃活動|現場前の道にごみ;拾って分別する;掃いて側溝へ入れる;管轄外なので放置|住民に工事を聞かれた;期間と内容を丁寧に伝える;急いでいると断る;うわさ話をする
+💡 改善提案|どれを出す?;写真の撮り忘れを防ぐ確認表;会議で寝ない;給料を倍に|反対されたら?;小さな現場で試して結果を見せる;すぐ取り下げる;勝手に全社へ広める
+🏫 中学生の現場見学|最初にすることは?;ヘルメットと立入範囲の説明;重機に自由に触らせる;自由行動|「舗装はなぜ黒い?」;アスファルトが黒いからと説明;黒く塗っていると答える;知らないと打ち切る
+📞 取引先への電話|最初の言葉は?;会社名と名前を名乗る;用件だけ言う;どちら様ですかと聞く|相手が不在;かけ直す時間を伝える;黙って切る;何度も続けてかける
+🗂 書類の片付け|締切が明日の書類が3つ;提出先と締切を一覧にして順に作る;好きな順にやる;全部明日の朝に回す|分からない欄がある;先輩に確認して埋める;適当な数字を入れる;空欄で出す
+❄️ 路面凍結の当番|深夜の通報。まず;安全な装備で現地を確認;朝まで寝る;一人で素手で向かう|凍結を確認;規制して散布し、記録する;写真だけ撮る;水をまく
+🎤 新人への現場説明|敷均し中の合材は?;高温なので素手で触らない;触って温度を覚える;上に座って休める|重機の近くでは?;運転者と目を合わせて合図する;後ろを黙って通る;走り抜ける
+🧾 経費の精算|領収書をなくした;正直に申し出て手続きを確認;金額を多めに書く;人の領収書を借りる|私用の買い物が混ざった;その分を外す;全部会社に出す;日付を直す
+🤲 献血と地域行事|祭りで交通整理の依頼;所長に相談して体制を組む;勝手に会社名で引き受ける;無視する|当日混雑した;誘導員の指示を統一する;各自の判断で止める;重機で道をふさぐ
+🌀 台風の前日|現場でまず;資材と看板を固定し撤去する;そのまま帰る;看板を高く積む|翌朝;巡回して安全を確かめてから再開;確認せず再開;連絡を待って何もしない`.split('\n').forEach(r=>{const[t,...qs]=r.split('|');J[t]=()=>{let n=0,good=0;const next=()=>{if(n===qs.length)return fin(t,`${good}/${n} うまく対応できた。${good===n?'所長「任せてよかった」':''}`,45,'信',good*3-2);const[q,...o]=qs[n].split(';');show(`<h3>${t}</h3><p>${q}</p>`,[...o].sort(()=>Math.random()-.5).map(x=>[x,()=>{const ok=x===o[0];if(ok)good++;n++;show(`<p>${ok?'よい対応だった。':'うまくいかなかった。正しくは「'+o[0]+'」。'}</p>`,[['次へ',next]])}]))};next()}});
 $('morego').onclick=()=>{G.used??={};show(`<h3>ほかの仕事</h3><p>それぞれ1日1回。体力 ${Math.round(G.hp??80)} / 財布 ${yen(wallet())}</p>`,[...Object.keys(J).map(k=>[(G.used[k]===G.day?'✓ ':'')+k,()=>{if(G.used[k]===G.day)return fin(k,'今日はもうやった。',0);G.used[k]=G.day;J[k]()}]),['閉じる']])};
 let day=0;setInterval(()=>{$('morego').style.display=G.name&&G.office!=null&&!busy&&mode==='walk'?'block':'none';if(G.name&&day!==G.day){day=G.day;if(G.gearDay!==G.day){G.gearDay=G.day;const b=(G.gear||[]).reduce((s,n)=>s+(n==='空調服'?15:8),0);if(b)G.hp=Math.min(100,(G.hp??80)+b)}}},500)}
 </script>
@@ -1223,5 +1247,105 @@ let day=0;setInterval(()=>{$('morego').style.display=G.name&&G.office!=null&&!bu
 {const busyT=()=>G.name&&G.office==null;const c=cur;cur=function(){return busyT()?{at:'office',n:'新入社員研修'}:c()};
 const w=work;work=function(){return busyT()?window.train():w()};const b=brief;brief=function(){if(!busyT())b()};
 setInterval(()=>{if(busyT()){G.kj=null;G.won=[];return}const k=G.kj;if(k&&k.s>=KJ[k.i][1].length)k.s=0},200)}
+</script>
+<style>#title .tx{padding-top:calc(5vh + env(safe-area-inset-top,0px))}
+#acc{max-height:64vh;overflow:auto;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(8vh + env(safe-area-inset-bottom,0px));width:min(88vw,340px);padding:16px;border-radius:18px;background:#0d1226cc;border:1px solid #f2b70566;backdrop-filter:blur(8px);color:#fff;font-family:sans-serif;text-align:center;box-shadow:0 12px 40px #0009}
+#acc button{position:static;transform:none;display:block;width:100%;margin:8px 0 0;padding:12px;border-radius:30px;letter-spacing:.15em;font:800 16px sans-serif;box-shadow:none}
+#acc button.sub{background:transparent;color:#fff;border:1px solid #fff6}
+#acc input{width:100%;box-sizing:border-box;margin:6px 0 0;padding:11px;border-radius:10px;border:0;font-size:16px}
+#acc .err{color:#ffb4a8;font-size:13px;min-height:1.2em}
+.star{animation:tw 2.4s ease-in-out infinite alternate}@keyframes tw{to{opacity:.15}}</style>
+<button id="rkgo" style="position:fixed;left:8px;bottom:380px;z-index:31;width:auto;display:none;padding:8px 10px;background:#f2b705;color:#111">🏆 全国ランキング</button>
+<script>
+// ===== アカウント・クラウドセーブ・全国ランキング(Firebase) =====
+{const C=()=>window.firebaseConfig||{},ready=()=>C().apiKey&&C().databaseURL;
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){return null}};
+let acc=null;try{acc=JSON.parse(ls('rk_acc'))}catch(e){}
+let tok=null,until=0,sentSave=0,sentRank='';
+const keep=()=>ls('rk_acc',JSON.stringify(acc));
+const JP={EMAIL_EXISTS:'そのIDは使われています',INVALID_LOGIN_CREDENTIALS:'IDかパスワードが違います',EMAIL_NOT_FOUND:'IDかパスワードが違います',INVALID_PASSWORD:'IDかパスワードが違います',OPERATION_NOT_ALLOWED:'Firebaseで「メール/パスワード」を有効にしてください',TOO_MANY_ATTEMPTS_TRY_LATER:'失敗が続いたため、しばらく待ってください'};
+async function req(u,opt){const r=await fetch(u,opt),j=await r.json();if(!r.ok){const m=String(j.error?.message||j.error||r.status);throw Error(JP[m.split(' ')[0]]||m)}return j}
+const auth=(act,body)=>req(`https://identitytoolkit.googleapis.com/v1/accounts:${act}?key=${C().apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,returnSecureToken:true})});
+const mail=id=>id+'@tomoni.example';
+function took(j){tok=j.idToken;until=Date.now()+3000000;acc={...acc,uid:j.localId||acc.uid,ref:j.refreshToken};keep()}
+async function token(){if(tok&&Date.now()<until)return;const j=await req('https://securetoken.googleapis.com/v1/token?key='+C().apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(acc.ref)});took({idToken:j.id_token,refreshToken:j.refresh_token,localId:j.user_id})}
+async function db(path,opt,q=''){await token();return req(`${C().databaseURL.replace(/\/$/,'')}${path}.json?auth=${tok}${q}`,opt)}
+const put=(path,v)=>db(path,{method:'PUT',body:JSON.stringify(v)});
+async function upload(){if(!acc||!ready()||!G.name||G.ts===sentSave)return;const ts=G.ts;await put('/saves/'+acc.uid,{d:JSON.stringify(G),ts,name:acc.name});sentSave=ts}
+const points=()=>Math.max(0,Math.round(G.rank*100000+(G.v.安+G.v.品+G.v.信+G.v.原)*100+Math.max(0,999-G.day)));
+async function rank(){if(!acc||!ready()||!G.name||acc.noRank)return;const d={n:acc.name,score:points(),r:String(RANKS[G.rank]).slice(0,12),d:G.day},sig=JSON.stringify(d);if(sig===sentRank)return;await put('/rank/'+acc.uid,{...d,t:{'.sv':'timestamp'}});sentRank=sig}
+// クラウドのセーブを端末へ。別の人の端末データは引き継がない
+async function sync(login){const c=await db('/saves/'+acc.uid),owner=ls('rk_owner');ls('rk_owner',acc.uid);
+if(c&&c.d&&(login||c.ts>(G.ts||0))){ls('maeta',c.d);location.reload();return true}
+if(login&&owner&&owner!==acc.uid){ls('maeta',null);location.reload();return true}return false}
+// ---- タイトル画面 ----
+let box_=null;
+const view=(html,btns)=>{box_.innerHTML=html+'<div class="err"></div>';for(const[t,f,sub]of btns){const b=document.createElement('button');b.textContent=t;if(sub)b.className='sub';b.onclick=async()=>{box_.querySelector('.err').textContent='';b.disabled=true;try{await f()}catch(e){box_.querySelector('.err').textContent=e.message}b.disabled=false};box_.append(b)}};
+const val=id=>box_.querySelector('#'+id).value.trim();
+const field=(id,ph,type='text',max=64)=>`<input id="${id}" type="${type}" placeholder="${ph}" maxlength="${max}" autocapitalize="off" autocorrect="off">`;
+const start=()=>{$('title').remove();busy=false;menu()};
+const check=(id,pw)=>{if(!/^[a-z0-9_]{4,16}$/.test(id))throw Error('IDは半角の英小文字・数字・_ で4〜16文字');if(pw.length<6)throw Error('パスワードは6文字以上')};
+function home(){if(!ready())return view('<small>Firebase未設定のため、アカウントは使えません</small>',[['出勤する',start]]);
+if(acc)return view(`<div>ようこそ <b>${esc(acc.name)}</b> さん<br><small>ID: ${esc(acc.id)}${G.name?` / ${RANKS[G.rank]}・${G.day}日目`:''}</small></div>`,[['出勤する',start],['アカウント設定',settings,1],['ログアウト',logout,1]]);
+view('',[['ログイン',()=>form(false)],['新規アカウント登録',()=>form(true),1],['ログインせずに遊ぶ',start,1]])}
+function form(isNew){view(`<b>${isNew?'新規登録':'ログイン'}</b>${isNew?field('nm','表示名(8文字まで)','text',8):''}${field('id','ID(半角英数字 4〜16文字)','text',16)}${field('pw','パスワード(6文字以上)','password')}${isNew?field('pw2','パスワード(確認)','password'):'<small>ログインすると、そのアカウントのセーブを読み込みます</small>'}`,
+[[isNew?'登録する':'ログインする',async()=>{const id=val('id').toLowerCase(),pw=val('pw');check(id,pw);let name;if(isNew){name=val('nm');if(!name)throw Error('表示名を入れてください');if(pw!==val('pw2'))throw Error('確認のパスワードが違います')}
+const j=await auth(isNew?'signUp':'signInWithPassword',{email:mail(id),password:pw});acc={id,name};took(j);
+if(!isNew){const u=await db('/users/'+acc.uid);acc.name=u?.name||id;keep();if(await sync(true))return}else{await put('/users/'+acc.uid,{name});await sync(false);await upload();await rank()}home()}],['もどる',home,1]])}
+function settings(){view(`<b>アカウント設定</b>${field('nm','表示名','text',8)}${field('old','今のパスワード(変更する時だけ)','password')}${field('new','新しいパスワード','password')}`,
+[['表示名を保存',async()=>{const n=val('nm');if(!n)throw Error('表示名を入れてください');await put('/users/'+acc.uid,{name:n});acc.name=n;keep();sentRank='';await rank();home()}],
+['パスワードを変更',async()=>{const o=val('old'),n=val('new');if(n.length<6)throw Error('新しいパスワードは6文字以上');took(await auth('signInWithPassword',{email:mail(acc.id),password:o}));took(await auth('update',{idToken:tok,password:n}));home()},1],['もどる',home,1]]);box_.querySelector('#nm').value=acc.name}
+async function logout(){sentSave=0;try{await upload()}catch(e){throw Error('セーブを送れないため、ログアウトを中止しました')}ls('rk_acc',null);ls('rk_owner',null);ls('maeta',null);acc=null;location.reload()}
+const t=$('title');if(t){t.querySelector(':scope>button')?.remove();
+const s=t.querySelector('svg');for(let i=0;i<45;i++){const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx',Math.random()*800);c.setAttribute('cy',Math.random()*220);c.setAttribute('r',Math.random()*1.4+.4);c.setAttribute('fill','#fff');c.setAttribute('class','star');c.style.animationDelay=-Math.random()*3+'s';s.append(c)}
+box_=document.createElement('div');box_.id='acc';t.append(box_);home();if(acc&&ready())sync(false).catch(()=>{})}
+const rg=register;register=function(){rg();if(acc)$('nm').value=acc.name};
+// ---- ゲーム中 ----
+async function board(){show('<h3>全国ランキング</h3><p>読み込み中…</p>',[['閉じる']]);
+try{await rank();const j=await db('/rank',{},'&orderBy=%22score%22&limitToLast=100'),list=Object.entries(j||{}).sort((a,b)=>b[1].score-a[1].score),mine=list.findIndex(x=>x[0]===acc.uid);
+show(`<h3>全国の仲間(上位100人)</h3><p>${mine<0?'あなたは圏外':`あなたは ${mine+1}位`}</p><table style="width:100%">${list.map(([id,x],i)=>`<tr style="${id===acc.uid?'background:#f2b70566;font-weight:700':''}"><td>${i+1}</td><td>${esc(String(x.n))}</td><td>${esc(String(x.r))}</td><td>${+x.d}日目</td><td>${(+x.score).toLocaleString()}</td></tr>`).join('')}</table>`,[['更新',board],[acc.noRank?'ランキングに参加する':'ランキングに載せない',async()=>{acc.noRank=!acc.noRank;keep();sentRank='';try{if(acc.noRank)await db('/rank/'+acc.uid,{method:'DELETE'});board()}catch(e){show(`<p>${esc(e.message)}</p>`,[['閉じる']])}}],['閉じる']])}
+catch(e){show(`<h3>つながりません</h3><p>${esc(e.message)}</p>`,[['もう一度',board],['閉じる']])}}
+$('rkgo').onclick=()=>acc&&ready()?board():show('<p>ランキングはログインすると使えます。画面を読み込み直して、タイトル画面でログインしてください。</p>',[['閉じる']]);
+setInterval(()=>{$('rkgo').style.display=G.name&&!busy&&mode==='walk'?'block':'none'},500);
+const push=()=>{upload().catch(()=>{});rank().catch(()=>{})};setInterval(push,30000);document.addEventListener('visibilitychange',()=>{if(document.hidden)push()})}
+</script>
+<button id="ykgo" style="position:fixed;left:8px;bottom:425px;z-index:31;width:auto;display:none;padding:8px 10px;background:#2457a7;color:#fff">💼 役職の仕事</button>
+<script>
+// ===== 役職ごとの仕事(主任〜社長): ①資源の配分 → ②案件を3局面で判断 =====
+{const K=['利益','工程','安全','信頼'];
+// [配分の題, 単位, 総数, 配分先] / [案件名, 局面...] 局面=状況|選択肢;利益,工程,安全,信頼|…
+const Y={
+1:[['今日の作業員配置','人',10,['掘削','舗設','交通誘導']],['現場を任された1週間',
+'初日、路盤材の納入が半日遅れる|先にできる区画を施工;0,1,0,1|全員待機;-2,-1,0,0|別の業者へ急ぎ発注;-2,1,0,-1','職人が「この段取りは危ない」と言う|止めて手順を組み直す;0,-1,2,1|今日だけそのまま;0,1,-2,-1|注意して続ける;0,0,-1,0','検測で一部が規格ぎりぎり|手直しする;-1,-1,0,2|協議して記録を残す;0,0,0,1|良い点だけ提出;1,1,0,-3']],
+2:[['2班とダンプの割り振り','台',9,['A現場','B現場','夜間補修']],['工程が5日遅れた現場',
+'原因は雨と手戻り|工程表を引き直して共有;0,1,0,2|残業で取り戻す;-1,2,-2,0|様子を見る;0,-2,0,-1','合材の予約が取れない|発注者と日程を協議;0,-1,0,2|遠い工場から運ぶ;-2,1,-1,0|夜間施工に変える;-1,2,-1,-1','若手が疲れている|人を借りて休ませる;-1,0,2,1|本人のやる気に任せる;0,1,-2,0|書類を引き取る;0,0,1,1']],
+3:[['今月の現場担当の時間配分','日',20,['大型工事','小口補修','若手指導']],['課の赤字現場',
+'原価が予算を8%超過|日報と伝票を突き合わせる;1,0,0,1|協力会社に一律値下げ要求;2,0,-1,-2|最後にまとめて確認;-2,0,0,-1','設計と現地が違う|数量を整理して設計変更を協議;2,-1,0,1|黙って施工;-2,1,0,-1|工事を止めて待つ;-1,-2,1,0','担当者が辞めたいと言う|面談して担当を組み直す;-1,0,1,2|忙しい時期だと引き止める;0,1,-1,-2|応援を入れて任せる;-1,1,1,1']],
+4:[['重機の配車(所内)','台',12,['市の工事','県の工事','民間工事']],['事故ゼロ運動の立て直し',
+'ヒヤリ報告が減っている|報告した人を評価する;0,0,2,2|件数のノルマを課す;0,0,-1,-1|無事故と解釈する;0,0,-2,0','抜き打ち巡視で不備|原因を班と一緒に直す;0,-1,2,1|班長を叱って終わる;0,0,-1,-2|書式を増やす;0,-1,0,-1','工期と安全対策が衝突|発注者に工期延伸を協議;0,-1,2,1|対策を簡略化;1,1,-3,-2|応援班を手配;-2,1,1,0']],
+5:[['営業所の予算配分','百万円',100,['営業','人材育成','機材更新']],['営業所の来期',
+'受注が前年の8割|地元の維持工事を積み上げる;1,1,0,1|安値で大型を取りに行く;-3,1,-1,0|人を減らす;1,-1,-1,-2','所員の残業が多い|書類の分担と仕組みを変える;0,1,1,2|一律で定時退社を命令;0,-2,0,-1|手当で我慢してもらう;-1,0,-1,0','地元で苦情が続く|所長が出向いて説明会;0,-1,0,3|担当者に任せる;0,0,0,-2|看板とチラシを改善;-1,0,0,1']],
+6:[['支店内の応援人員','人',30,['北の営業所','南の営業所','合材工場']],['営業所どうしの調整',
+'2つの所が同じ班を要求|納期と危険度で決める;0,1,1,1|声の大きい方へ;0,0,0,-2|外注で両方に出す;-2,2,-1,0','一所で品質不良|支店で原因を共有し再発防止;0,-1,1,2|その所だけで処理;0,0,-1,-1|担当を処分;0,0,0,-3','繁忙期の平準化|発注者へ早期発注を提案;1,1,0,1|残業で乗り切る;1,1,-2,-1|受注を絞る;-2,0,1,0']],
+7:[['支店の投資','百万円',300,['合材工場','ICT施工','寮と採用']],['支店の大型案件',
+'共同企業体の誘い|分担と責任を詰めて参加;2,0,0,1|条件を見ず参加;-2,0,-1,0|見送る;-1,1,0,0','災害で自治体から緊急要請|体制を組んで即応;-1,-1,0,3|通常工事を優先;1,1,0,-3|協力会社と分担;0,0,1,2','工場の設備が老朽化|計画的に更新;-1,1,2,1|壊れるまで使う;1,-2,-2,-1|一部を補修;0,0,0,0']],
+8:[['本社部の人員','人',40,['技術開発','安全','営業支援']],['全社の新工法導入',
+'現場から反対の声|試行現場で効果を測る;0,0,1,2|通達で一斉導入;0,-2,-1,-2|導入を撤回;-1,0,0,0','試行で不具合|原因を公開して改良;-1,-1,1,2|成功例だけ報告;1,0,-1,-3|開発を打ち切る;-1,1,0,0','普及の段階|講習と相談窓口を置く;-1,1,1,2|手順書を配るだけ;0,0,-1,0|使用を評価に反映;1,0,0,-1']],
+9:[['管掌部門の予算','億円',60,['国内工事','製造販売','新規事業']],['不祥事の疑いの通報',
+'匿名の通報が届く|通報者を守り調査を始める;0,0,1,2|当事者に直接聞く;0,0,-1,-2|様子を見る;0,0,-1,-3','一部が事実と判明|速やかに公表し是正;-2,-1,1,3|社内だけで処分;0,0,0,-2|否定する;1,0,-1,-3','再発防止|仕組みと評価を改める;-1,0,2,2|研修を1回行う;0,0,0,0|担当役員に一任;0,0,-1,-1']],
+10:[['中期経営計画の投資','億円',200,['人材','環境対応','設備']],['創る会社の舵取り',
+'原料価格が急騰|価格転嫁を丁寧に交渉;1,0,0,1|品質を下げて吸収;2,0,-1,-3|全額を自社負担;-3,0,0,1','担い手が足りない|処遇と休日を改善;-2,0,2,3|現場の残業で対応;1,1,-3,-2|機械化と自動化に投資;-1,2,1,1','株主から増配要求|投資計画を示して対話;0,0,0,2|投資を削り増配;2,-1,-1,-1|取り合わない;0,0,0,-2']]};
+const rnd=()=>Math.random();
+function run(){const r=G.rank,[al,cs]=Y[r],[title,unit,total,to]=al,step=Math.max(1,total/20|0);
+const w=to.map(()=>1+rnd()*3),sw=w.reduce((a,b)=>a+b),need=w.map(x=>Math.round(total*x/sw/step)*step),got=to.map(()=>0),m=[0,0,0,0];
+const hint=i=>need[i]>=total*.45?'「手が全然足りない」':need[i]>=total*.3?'「それなりに必要」':need[i]>=total*.18?'「少しあれば回る」':'「最小限でいい」';
+const alloc=()=>{const left=total-got.reduce((a,b)=>a+b,0);show(`<h3>${RANKS[r]}: ${title}</h3><p>残り <b>${left}${unit}</b> / ${total}${unit}</p>${to.map((n,i)=>`<p>${n}: <b>${got[i]}${unit}</b><br><small>現場の声 ${hint(i)}</small></p>`).join('')}`,
+[...to.flatMap((n,i)=>[[`${n} ＋`,()=>{got[i]+=Math.min(step,left);alloc()}],[`${n} −`,()=>{got[i]=Math.max(0,got[i]-step);alloc()}]]),['決定',()=>{if(left>0)return alloc();const gap=got.reduce((a,x,i)=>a+Math.abs(x-need[i]),0)/total,p=gap<.15?2:gap<.35?0:-2;m[0]+=p;m[1]+=p;show(`<h3>配分の結果</h3><p>${p>0?'過不足なく回った。':p===0?'一部の部署で不足が出た。':'偏りが大きく、混乱した。'}<br>実際の必要量: ${to.map((n,i)=>n+' '+need[i]+unit).join('、')}</p>`,[['案件へ',()=>scene(1)]])}]])};
+const scene=k=>{if(k>=cs.length){const sum=m.reduce((a,b)=>a+b),g=sum>=10?'S':sum>=6?'A':sum>=1?'B':'C';['原','品','安','信'].forEach((key,i)=>score(key,Math.max(-6,Math.min(6,m[i]))));G.boss=Math.max(0,Math.min(100,G.boss+(g==='S'?6:g==='A'?3:g==='B'?0:-5)));(G.yk??=[]).push(g);spend(180);save();hud();return show(`<h3>${cs[0]} 結果 ${g}</h3><p>${K.map((n,i)=>`${n} ${m[i]>0?'+':''}${m[i]}`).join(' / ')}</p><p><small>これまで: ${G.yk.slice(-10).join(' ')}</small></p>`,[['終える']])}
+const[q,...o]=cs[k].split('|');show(`<h3>${cs[0]}(${k}/3)</h3><p>${q}</p><p><small>${K.map((n,i)=>`${n} ${m[i]}`).join(' / ')}</small></p>`,o.map(x=>x.split(';')).sort(()=>rnd()-.5).map(([t,d])=>[t,()=>{d.split(',').forEach((v,i)=>m[i]+=+v);scene(k+1)}]))};
+G.ykDay=G.day;alloc()}
+const can=()=>G.name&&G.office!=null&&G.rank>0&&Y[G.rank]&&!busy&&mode==='walk';
+$('ykgo').onclick=()=>G.ykDay===G.day?show('<p>今日の役職の仕事は終わりました。</p>',[['閉じる']]):run();
+setInterval(()=>{$('ykgo').style.display=can()?'block':'none';if(can()&&G.ykDay!==G.day&&G.min>=780&&$('pc').style.display!=='block'&&$('xl').style.display!=='block')run()},3000)}
 </script>
 </body></html>
